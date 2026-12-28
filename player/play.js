@@ -9,10 +9,17 @@ const $ = (s) => document.querySelector(s),
   box = $("main");
 const browser = location.pathname === "/screen";
 const media = browser ? "/api/file/" : "/media/";
+const sound = document.createElement("button");
 if (browser) {
+  sound.textContent = "Enable sound";
+  sound.hidden = true;
+  sound.style.cssText =
+    "position:fixed;bottom:5%;left:50%;transform:translateX(-50%);padding:14px 24px;border:1px solid #ffffff66;border-radius:30px;background:#123831;color:white;font:600 16px system-ui;cursor:pointer;pointer-events:auto";
+  document.body.append(sound);
   live.muted = music.muted = true;
   window.addEventListener("click", () => {
     live.muted = music.muted = false;
+    sound.hidden = true;
     tick();
     if (live.srcObject) live.play().catch(() => {});
   });
@@ -38,6 +45,7 @@ async function poll() {
       : await fetch("/state?status=" + encodeURIComponent(status));
     if (browser && [403, 404].includes(response.status)) {
       c = null;
+      sound.hidden = true;
       stop();
       music.pause();
       clip.pause();
@@ -109,10 +117,26 @@ function timed(el, pos) {
     return;
   }
   const path = media + pos.item.id;
-  if (el.getAttribute("src") !== path) el.src = path;
-  if (el.readyState && Math.abs(el.currentTime - pos.offset) > 0.18)
+  if (el.getAttribute("src") !== path) {
+    el.src = path;
+    el.nextSeek = 0;
+  }
+  if (
+    el.readyState &&
+    !el.seeking &&
+    el.seekable.length &&
+    performance.now() >= el.nextSeek &&
+    pos.offset <= el.seekable.end(el.seekable.length - 1) &&
+    Math.abs(el.currentTime - pos.offset) > 0.18
+  ) {
     el.currentTime = pos.offset;
-  if (el.paused) el.play().catch(() => {});
+    el.nextSeek = performance.now() + 2000;
+  }
+  if (el.paused)
+    el.play().catch((err) => {
+      if (browser && el === music && err.name === "NotAllowedError")
+        music.muted = true;
+    });
 }
 function image(el, id) {
   el.hidden = !id;
@@ -121,6 +145,45 @@ function image(el, id) {
 function place(el, x, y) {
   el.style.left = x + "%";
   el.style.top = y + "%";
+}
+// Keep the outgoing frame on top until the next visual can paint.
+const outgoing = document.createElement("canvas");
+outgoing.style.cssText =
+  "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:linear-gradient(145deg,#154858,#0b1e33)";
+outgoing.hidden = true;
+$("#service").before(outgoing);
+let lastVisual, fade;
+function transition(item) {
+  if (lastVisual === item?.id) return;
+  const previous = clip.hidden ? slide : clip;
+  const width = previous.videoWidth || previous.naturalWidth;
+  const height = previous.videoHeight || previous.naturalHeight;
+  fade?.cancel();
+  outgoing.hidden = true;
+  if (lastVisual && item && width && height) {
+    outgoing.width = width;
+    outgoing.height = height;
+    outgoing.getContext("2d").drawImage(previous, 0, 0);
+    outgoing.hidden = false;
+    const next = item.type === "video" ? clip : slide;
+    const start = () => {
+      if (lastVisual !== item.id || outgoing.hidden || fade) return;
+      fade = outgoing.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: Math.min(850, item.seconds * 500),
+        easing: "ease-in-out",
+      });
+      fade.onfinish = () => {
+        outgoing.hidden = true;
+        fade = null;
+      };
+    };
+    fade = null;
+    next.addEventListener(next === clip ? "loadeddata" : "load", start, {
+      once: true,
+    });
+    setTimeout(start, 2000);
+  }
+  lastVisual = item?.id;
 }
 function tick() {
   if (!c) return;
@@ -172,12 +235,20 @@ function tick() {
   const list = c.lists.find((l) => l.id === s.list) || c.lists[0];
   const visual = position(list.slides, now),
     video = visual.item?.type === "video";
+  transition(visual.item);
   image(slide, !video && visual.item?.id);
   clip.hidden = !video;
   timed(clip, video ? visual : {});
   $("section").hidden = !!visual.item || on;
   $("section").style.visibility = $("section").hidden ? "hidden" : "visible";
   const volume = c.mute ? 0 : s.volume / 100;
+  if (browser) {
+    sound.hidden =
+      !volume || !(on || list.music.length) || !(on ? live : music).muted;
+    if (!on && list.music.length && music.error)
+      status = "Audio failed to load";
+    else if (!sound.hidden) status += " · waiting for sound";
+  }
   live.volume = on ? volume : 0;
   music.volume = on ? Math.max(0, music.volume - 0.2) : volume;
   timed(music, position(list.music, now));

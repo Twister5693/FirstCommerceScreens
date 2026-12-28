@@ -157,10 +157,26 @@ export default {
         await e.MEDIA.delete(id);
         return json({});
       }
-      const obj = await e.MEDIA.get(id);
+      const range = h.get("Range");
+      const partial = range && /^bytes=([0-9]+-[0-9]*|-[0-9]+)$/.test(range);
+      const obj = await e.MEDIA.get(id, partial ? { range: h } : {});
       if (obj)
         return new Response(obj.body, {
+          status: partial ? 206 : 200,
           headers: {
+            "Accept-Ranges": "bytes",
+            "Content-Length": String(partial ? obj.range.length : obj.size),
+            ...(partial
+              ? {
+                  "Content-Range":
+                    "bytes " +
+                    obj.range.offset +
+                    "-" +
+                    (obj.range.offset + obj.range.length - 1) +
+                    "/" +
+                    obj.size,
+                }
+              : {}),
             "Content-Type": {
               jpg: "image/jpeg",
               jpeg: "image/jpeg",
