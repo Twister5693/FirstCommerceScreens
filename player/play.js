@@ -1,0 +1,147 @@
+import { position, active } from "./schedule.js";
+const $ = (s) => document.querySelector(s),
+  music = $("audio"),
+  clip = $("#clip"),
+  slide = $("#slide"),
+  live = $("#live"),
+  frame = $("#frame"),
+  clock = $("time"),
+  box = $("main");
+let c,
+  delta = 0,
+  status = "Starting",
+  peer,
+  source = "",
+  lastFrame = 0,
+  retry = 0,
+  started = 0;
+async function poll() {
+  try {
+    const next = await (
+      await fetch("/state?status=" + encodeURIComponent(status))
+    ).json();
+    if (next) {
+      c = next;
+      delta = c.now - Date.now();
+    }
+  } finally {
+    setTimeout(poll, 2000);
+  }
+}
+poll();
+function stop() {
+  peer?.close();
+  peer = null;
+  source = "";
+  lastFrame = 0;
+  live.srcObject = null;
+  retry = Date.now() + 3000;
+}
+async function connect(url) {
+  const pc = (peer = new RTCPeerConnection());
+  started = Date.now();
+  source = url;
+  pc.ontrack = (e) => {
+    if (peer !== pc) return;
+    if (!live.srcObject) live.srcObject = new MediaStream();
+    live.srcObject.addTrack(e.track);
+    live.play().catch(() => {});
+  };
+  const observe = () => {
+    if (peer === pc) {
+      lastFrame = Date.now();
+      live.requestVideoFrameCallback(observe);
+    }
+  };
+  live.requestVideoFrameCallback(observe);
+  try {
+    for (const kind of ["audio", "video"])
+      pc.addTransceiver(kind, { direction: "recvonly" });
+    await pc.setLocalDescription(await pc.createOffer());
+    for (let i = 0; i < 30 && pc.iceGatheringState !== "complete"; i++)
+      await new Promise((r) => setTimeout(r, 50));
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/sdp" },
+      body: pc.localDescription.sdp,
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) throw Error();
+    await pc.setRemoteDescription({ type: "answer", sdp: await res.text() });
+  } catch {
+    if (peer === pc) stop();
+  }
+}
+function timed(el, pos) {
+  if (!pos.item) {
+    el.pause();
+    return;
+  }
+  const path = "/media/" + pos.item.id;
+  if (el.getAttribute("src") !== path) el.src = path;
+  if (el.readyState && Math.abs(el.currentTime - pos.offset) > 0.18)
+    el.currentTime = pos.offset;
+  if (el.paused) el.play().catch(() => {});
+}
+function image(el, id) {
+  el.hidden = !id;
+  if (id && el.getAttribute("src") !== "/media/" + id) el.src = "/media/" + id;
+}
+function place(el, x, y) {
+  el.style.left = x + "%";
+  el.style.top = y + "%";
+}
+function tick() {
+  if (!c) return;
+  const now = Date.now() + delta,
+    s = c.screen,
+    turned = s.rotation % 180;
+  Object.assign(box.style, {
+    width: turned ? "100vh" : "100vw",
+    height: turned ? "100vw" : "100vh",
+    transform: "translate(-50%,-50%) rotate(" + s.rotation + "deg)",
+  });
+  const layout = c.layouts.find((l) => l.id === active(c, now));
+  if (
+    peer &&
+    (!layout ||
+      source !== c.url ||
+      Date.now() - (lastFrame || started) > (lastFrame ? 3500 : 10000))
+  )
+    stop();
+  if (layout && c.url && !peer && Date.now() > retry) connect(c.url);
+  const on = !!(layout && lastFrame);
+  status = on ? "Live" : layout ? "Fallback • waiting for feed" : "Playlist";
+  $("#service").style.visibility = on ? "visible" : "hidden";
+  if (on) {
+    image(frame, layout.bg);
+    place(live, layout.x, layout.y);
+    live.style.width = layout.w + "%";
+  }
+  const style = on ? layout : c.clock;
+  place(clock, style.cx, style.cy);
+  clock.style.font = style.size + "cqmin " + style.font;
+  clock.style.color = style.color;
+  clock.textContent = style.show
+    ? new Date(now).toLocaleTimeString("en-US", {
+        timeZone: c.zone,
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "";
+  const list = c.lists.find((l) => l.id === s.list) || c.lists[0];
+  const visual = position(list.slides, now),
+    video = visual.item?.type === "video";
+  image(slide, !video && visual.item?.id);
+  clip.hidden = !video;
+  timed(clip, video ? visual : {});
+  $("section").hidden = !!visual.item || on;
+  $("section").style.visibility = $("section").hidden ? "hidden" : "visible";
+  const volume = c.mute ? 0 : s.volume / 100;
+  live.volume = on ? volume : 0;
+  music.volume = on ? Math.max(0, music.volume - 0.2) : volume;
+  timed(music, position(list.music, now));
+}
+setInterval(tick, 150);
+for (const event of ["keydown", "contextmenu", "pointerdown", "touchstart"])
+  window.addEventListener(event, (e) => e.preventDefault(), { passive: false });

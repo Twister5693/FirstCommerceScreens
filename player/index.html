@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8" /><title>First Commerce</title>
+<style>
+  * {
+    cursor: none;
+    pointer-events: none;
+    user-select: none;
+  }
+  body {
+    margin: 0;
+    background: black;
+    overflow: hidden;
+    color: white;
+    font-family: Arial;
+  }
+  main {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    overflow: hidden;
+    background: linear-gradient(145deg, #154858, #0b1e33);
+    container-type: size;
+  }
+  section,
+  video,
+  img,
+  div {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  section {
+    display: grid;
+    place-content: center;
+    font: italic 10cqmin Georgia;
+  }
+  #service {
+    background: linear-gradient(145deg, #154858, #0b1e33);
+    visibility: hidden;
+  }
+  #service img {
+    object-fit: cover;
+  }
+  #live {
+    background: black;
+    height: auto;
+    aspect-ratio: 16/9;
+  }
+  time {
+    position: absolute;
+    text-shadow: 0 1px 6px #000;
+    white-space: nowrap;
+  }
+</style>
+<main>
+  <section>Welcome</section>
+  <img id="slide" hidden /><video muted playsinline id="clip" hidden></video>
+  <div id="service">
+    <img id="frame" hidden /><video playsinline id="live"></video>
+  </div>
+  <time></time>
+</main>
+<audio></audio>
+<script type="module" src="/play.js"></script>

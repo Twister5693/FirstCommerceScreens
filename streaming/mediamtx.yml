@@ -1,0 +1,26 @@
+# MediaMTX 1.x, Windows. Only accept publishers from this computer.
+moq: false
+authInternalUsers:
+  - user: any
+    ips: ['127.0.0.1', '::1']
+    permissions:
+      - action: publish
+      - action: read
+  - user: any
+    ips: []
+    permissions:
+      - action: read
+        path: service
+rtmpAddress: 127.0.0.1:1935
+rtspAddress: 127.0.0.1:8554
+rtspTransports: [tcp]
+hls: false
+srt: false
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+webrtcAllowOrigins: ['http://127.0.0.1:3300']
+paths:
+  input:
+    runOnAvailable: ffmpeg -nostdin -rtsp_transport tcp -i rtsp://127.0.0.1:8554/input -c:v copy -c:a libopus -ar 48000 -ac 2 -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/service
+    runOnAvailableRestart: yes
+  service: {}

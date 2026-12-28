@@ -1,0 +1,510 @@
+const $ = (s) => document.querySelector(s),
+  main = $("main"),
+  uid = () => crypto.randomUUID();
+let c,
+  seen = [],
+  tab = "Overview",
+  actions = [],
+  timer,
+  dirty = false,
+  li = 0,
+  di = 0,
+  wide = false;
+const esc = (v) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll('"', "&quot;");
+function toast(msg) {
+  const out = $("output");
+  out.hidden = false;
+  out.textContent = msg;
+  clearTimeout(timer);
+  timer = setTimeout(() => (out.hidden = true), 4000);
+}
+async function api(path, body, method = body ? "POST" : "GET") {
+  const r = await fetch("/api/" + path, {
+    method,
+    body: body instanceof File ? body : JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok)
+    throw Error(
+      data.error || "Session expired or request failed. Reload to sign in.",
+    );
+  return data;
+}
+const clock = () => ({
+  show: true,
+  cx: 6,
+  cy: 5,
+  size: 6,
+  color: "#ffffff",
+  font: "Georgia",
+});
+const layout = (name) => ({
+  id: uid(),
+  name,
+  bg: "",
+  x: 4,
+  y: 35,
+  w: 92,
+  ...clock(),
+});
+const list = (name) => ({ id: uid(), name, slides: [], music: [] });
+const screen = (name) => ({
+  id: uid(),
+  name,
+  rotation: 90,
+  volume: 60,
+  list: "",
+});
+function fresh() {
+  return {
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    url: "",
+    mute: false,
+    clock: clock(),
+    layouts: [layout("Sunday service")],
+    lists: [list("Announcements")],
+    screens: [screen("Lobby"), screen("Hallway"), screen("Nursery")],
+    media: [],
+    rules: [],
+  };
+}
+async function load() {
+  const data = await api("state");
+  c = data.config || fresh();
+  seen = data.seen;
+  dirty = !data.config;
+  render();
+}
+function login(setup = false) {
+  main.innerHTML = `<form><small>FIRST COMMERCE &nbsp; / &nbsp; SCREENS</small><h1>${setup ? "Set up access" : "Welcome back"}</h1><p>${setup ? "Choose your administrator password." : "Sign in to manage your church displays."}</p><label>${setup ? "One-time code" : "Password"}<input type=password required name=password autocomplete=current-password></label>${setup ? "<label>New password · 12+ characters<input required minlength=12 type=password name=next autocomplete=new-password></label>" : ""}<button>${setup ? "Create login" : "Sign in"} →</button><button type=button class=quiet>${setup ? "Back to sign in" : "First-time setup"}</button></form>`;
+  $("form").lastElementChild.onclick = () => login(!setup);
+  $("form").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("login", Object.fromEntries(new FormData(e.target)));
+      await load();
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+}
+const act = (f) => actions.push(f) - 1;
+const btn = (text, f, style = "quiet") =>
+  `<button class="${style}" data-a="${act(f)}">${text}</button>`;
+function change() {
+  dirty = true;
+  $("#publish").textContent = "Publish changes •";
+}
+function field(label, obj, key, type = "text", options = [], after = () => {}) {
+  const val = obj[key],
+    a = act((el) => {
+      obj[key] =
+        type === "checkbox"
+          ? el.checked
+          : type === "number"
+            ? Number(el.value)
+            : el.value;
+      change();
+      after();
+    });
+  return `<label>${label}${type === "select" ? `<select data-a=${a}>${options.map((o) => `<option value="${esc(o.id)}" ${String(o.id) === String(val) ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>` : `<input data-a=${a} type=${type} value="${esc(val)}" ${type === "checkbox" && val ? "checked" : ""}>`}</label>`;
+}
+const select = (label, obj, key, options, after) =>
+  field(label, obj, key, "select", options, after);
+const targets = () => [{ id: "", name: "All screens" }, ...c.screens];
+const refresh = (f) => () => {
+  f();
+  change();
+  render();
+};
+const remove = (arr, i) =>
+  btn(
+    "Remove",
+    refresh(() => arr.splice(i, 1)),
+    "danger",
+  );
+main.onclick = async (e) => {
+  if (e.target.matches("button[data-a]"))
+    try {
+      await actions[e.target.dataset.a]();
+    } catch (err) {
+      toast(err.message);
+    }
+};
+main.oninput = (e) => {
+  if (e.target.dataset.a) actions[e.target.dataset.a](e.target);
+};
+window.onbeforeunload = (e) => {
+  if (dirty) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+};
+async function publish() {
+  new Intl.DateTimeFormat("en", { timeZone: c.zone });
+  if (c.url && !/^https?:\/\/[^ ]+\/whep$/.test(c.url))
+    throw Error("Enter a WHEP URL ending in /whep");
+  for (const r of c.rules)
+    if (!r.start || r.minutes < 1 || r.minutes > 1440 || !c.url)
+      throw Error("Check service times, duration and feed URL");
+  for (const l of c.lists)
+    if ([...l.music, ...l.slides].some((m) => !(m.seconds > 0)))
+      throw Error("Duration must be positive");
+  if (c.screens.some((s) => s.volume < 0 || s.volume > 100))
+    throw Error("Use volume 0–100");
+  seen = (await api("state", c)).seen;
+  dirty = false;
+  render();
+  toast("Published to players");
+}
+function summary(s) {
+  const row = seen.find((r) => r.id === s.id),
+    online = row && Date.now() - row.t < 45000;
+  return `<span class="tag ${online ? "online" : ""}">${online ? "● Online · " + esc(row.info) : row ? "Offline · " + new Date(row.t).toLocaleString() : "Awaiting connection"}</span>`;
+}
+const control = { screen: "", minutes: 75 };
+function overview() {
+  const o = c.override?.until > Date.now() ? c.override : null;
+  control.layout ||= c.layouts[0].id;
+  const command = async (layout) => {
+    if (layout && !c.url) throw Error("Set the feed URL in Schedule first");
+    if (control.minutes < 1) throw Error("Enter a positive duration");
+    c.override =
+      layout === null
+        ? null
+        : {
+            layout,
+            until: Date.now() + control.minutes * 60000,
+            screen: control.screen,
+          };
+    await publish();
+  };
+  return `<article class=hero><small style="color:#cef1dc">BROADCAST CONTROL</small><h2>${o ? (o.layout ? "Live override" : "Playlist override") + " until " + new Date(o.until).toLocaleTimeString() : "Following schedule"}</h2>
+ <div class=row>${select("Destination", control, "screen", targets())}${select("Layout", control, "layout", c.layouts)}${field("Minutes", control, "minutes", "number")}</div>
+ <div class=row>${btn("● Go live now", () => command(control.layout))}${btn("End live", () => command(""))}${
+   o
+     ? btn("Resume schedule", () => command(null)) +
+       btn("+15 min", async () => {
+         o.until += 900000;
+         await publish();
+       })
+     : ""
+ }${btn(c.mute ? "Unmute all" : "Mute all", async () => {
+   c.mute = !c.mute;
+   await publish();
+ })}</div></article><p>Controls publish all edits. End live forces the playlist for the selected duration. One override at a time.</p>
+ <div class=row><h2>Displays · ${c.screens.length}</h2>${btn(
+   "Refresh status",
+   async () => {
+     seen = (await api("state")).seen;
+     render();
+   },
+ )}</div><div class=grid>${c.screens.map((s) => `<article><h2>${esc(s.name)}</h2>${summary(s)}<hr>${s.rotation % 180 ? "Portrait" : "Landscape"} · ${s.rotation}° · ${s.volume}% volume</article>`).join("")}</div>`;
+}
+function screens() {
+  return (
+    c.screens
+      .map(
+        (s, i) =>
+          `<article>${summary(s)}<div class=row>${field("Name", s, "name")}${select(
+            "Mount / correction",
+            s,
+            "rotation",
+            ["Landscape", "90° clockwise", "180°", "90° counterclockwise"].map(
+              (name, i) => ({ name, id: i * 90 }),
+            ),
+          )}${select("Playlist", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${field("Volume %", s, "volume", "number")}</div><details><summary>Pair this player</summary>Publish first. Enter this portal address and private token during installation.<p><code>${location.origin}<br>${s.id}</code></p>${btn(
+            "Replace token",
+            refresh(() => {
+              const id = uid();
+              for (const r of [...c.rules, c.override])
+                if (r?.screen === s.id) r.screen = id;
+              s.id = id;
+            }),
+          )}</details><hr>${remove(c.screens, i)}</article>`,
+      )
+      .join("") +
+    btn(
+      "+ Add screen",
+      refresh(() => c.screens.push(screen("New screen"))),
+      "",
+    )
+  );
+}
+function schedule() {
+  return (
+    `<article><div class=row>${field("Church time zone (IANA)", c, "zone")}${field("MediaMTX WebRTC URL · http://LAN-IP:8889/service/whep", c, "url")}</div></article><p>Live windows repeat weekly unless a date is set. The first matching window wins. Announcements play at all other times.</p>` +
+    c.rules
+      .map(
+        (r, i) =>
+          `<article><div class=row>${select(
+            "Weekly",
+            r,
+            "day",
+            "Sunday Monday Tuesday Wednesday Thursday Friday Saturday"
+              .split(" ")
+              .map((name, id) => ({ name, id })),
+          )}${field("Once on (optional)", r, "date", "date")}${field("Start", r, "start", "time")}${field("Minutes", r, "minutes", "number")}</div><div class=row>${select("Layout", r, "layout", c.layouts)}${select("Destination", r, "screen", targets())}${remove(c.rules, i)}</div></article>`,
+      )
+      .join("") +
+    btn(
+      "+ Add service",
+      refresh(() =>
+        c.rules.push({
+          day: 0,
+          date: "",
+          start: "10:30",
+          minutes: 75,
+          layout: c.layouts[0].id,
+          screen: "",
+        }),
+      ),
+      "",
+    )
+  );
+}
+async function upload(files) {
+  for (const file of files) {
+    if (file.size > 9e7) throw Error("Maximum size is 90 MB");
+    const type = file.type.split("/")[0],
+      el = document.createElement(type === "image" ? "img" : type);
+    const url = URL.createObjectURL(file);
+    let seconds = 10;
+    try {
+      await new Promise((resolve, reject) => {
+        el.onload = el.onloadedmetadata = resolve;
+        el.onerror = () => reject(Error("Cannot read " + file.name));
+        el.src = url;
+      });
+      if (type !== "image") seconds = el.duration;
+      if (!Number.isFinite(seconds)) throw Error("Unknown duration");
+      toast("Uploading " + file.name);
+      const { id } = await api(
+        "upload?ext=" + file.name.split(".").pop().toLowerCase(),
+        file,
+      );
+      c.media.push({ id, type, seconds, name: file.name });
+      change();
+      render();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  toast("Uploaded · publish to save your library");
+}
+function library() {
+  return (
+    `<article><label class=upload>+ Upload media<input hidden style="display:none" type=file multiple accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mp3,.m4a,.ogg"></label> &nbsp; 90 MB per file · images, video and audio</article><div class=grid>` +
+    c.media
+      .map((m, i) => {
+        const src = "/api/file/" + m.id;
+        return `<article>${m.type === "image" ? '<img src="' + src + '">' : "<" + m.type + ' controls preload=metadata src="' + src + '"></' + m.type + ">"}<p>${esc(m.name)}</p>${btn(
+          "Delete",
+          async () => {
+            if (dirty) throw Error("Publish changes first");
+            if (JSON.stringify([c.lists, c.layouts]).includes(m.id))
+              throw Error("Remove from playlists and layouts first");
+            if (confirm("Permanently delete this file?")) {
+              c.media.splice(i, 1);
+              await publish();
+              await api("file/" + m.id, null, "DELETE");
+            }
+          },
+          "danger",
+        )}</article>`;
+      })
+      .join("") +
+    "</div>"
+  );
+}
+function chooser(arr, index, set, add) {
+  return (
+    "<div class=row>" +
+    arr
+      .map((l, i) =>
+        btn(
+          esc(l.name),
+          () => {
+            set(i);
+            render();
+          },
+          i === index ? "" : "quiet",
+        ),
+      )
+      .join("") +
+    btn(
+      "+ New",
+      refresh(() => {
+        arr.push(add("Untitled"));
+        set(arr.length - 1);
+      }),
+    ) +
+    "</div><br>"
+  );
+}
+function playlists() {
+  const l = c.lists[li];
+  return (
+    chooser(c.lists, li, (i) => (li = i), list) +
+    `<article>${field("Playlist name", l, "name")}</article>` +
+    ["slides", "music"]
+      .map((key) => {
+        const arr = l[key];
+        return (
+          `<article><h2>${key === "music" ? "Background music" : "Slides · videos play muted"}</h2>` +
+          arr
+            .map((m, i) => {
+              const move = (j) =>
+                refresh(() => {
+                  arr.splice(j, 0, arr.splice(i, 1)[0]);
+                });
+              return `<div class=row draggable=true data-list="${key}" data-i="${i}">⠿ ${esc(m.name)} ${m.type === "image" ? field("Seconds", m, "seconds", "number") : Math.round(m.seconds) + "s"} ${i ? btn("↑", move(i - 1)) : ""}${i < arr.length - 1 ? btn("↓", move(i + 1)) : ""}${remove(arr, i)}</div>`;
+            })
+            .join("") +
+          "<hr><div class=row>" +
+          (c.media
+            .filter((m) => (m.type === "audio") === (key === "music"))
+            .map((m) =>
+              btn(
+                "+ " + esc(m.name),
+                refresh(() => arr.push({ ...m })),
+              ),
+            )
+            .join("") || "Upload files in Media to add them here.") +
+          "</div></article>"
+        );
+      })
+      .join("") +
+    "<article><h2>Playlist clock</h2>" +
+    clockFields(c.clock) +
+    "</article>"
+  );
+}
+let drag;
+main.ondragstart = (e) => (drag = e.target.closest("[draggable]")?.dataset);
+main.ondragover = (e) => e.preventDefault();
+main.ondrop = (e) => {
+  e.preventDefault();
+  const dest = e.target.closest("[draggable]")?.dataset;
+  if (drag && dest?.list === drag.list) {
+    const arr = c.lists[li][drag.list];
+    arr.splice(dest.i, 0, arr.splice(drag.i, 1)[0]);
+    change();
+    render();
+  }
+  drag = null;
+};
+function clockFields(l) {
+  return `<div class=row>${field("Show time ", l, "show", "checkbox", [], preview)}${field("Left %", l, "cx", "number", [], preview)}${field("Top %", l, "cy", "number", [], preview)}</div><div class=row>${field("Size %", l, "size", "number", [], preview)}${field("Color", l, "color", "color", [], preview)}${select(
+    "Font",
+    l,
+    "font",
+    ["Georgia", "Arial", "monospace"].map((name) => ({ name, id: name })),
+    preview,
+  )}</div>`;
+}
+function layouts() {
+  const l = c.layouts[di];
+  return (
+    chooser(c.layouts, di, (i) => (di = i), layout) +
+    `<div class=grid><article><div class=row>${field("Name", l, "name")}${select("Artwork", l, "bg", [{ id: "", name: "Default gradient" }, ...c.media.filter((m) => m.type === "image")], preview)}</div><hr><h2>Live window · 16:9</h2><div class=row>${["x", "y", "w"].map((k, i) => field(["Left %", "Top %", "Width %"][i], l, k, "number", [], preview)).join("")}</div><hr><h2>Service clock</h2>${clockFields(l)}<hr>Drag the clock and video in the preview. Set width to resize. Background artwork fills the screen and may crop.</article>
+ <article><p>${btn(wide ? "Preview portrait" : "Preview landscape", () => {
+   wide = !wide;
+   render();
+ })}</p><div id=stage style="width:${wide ? "100%" : "265px"};aspect-ratio:${wide ? "16/9" : "9/16"}"><div id=window>▶ LIVE SERVICE</div><div id=stamp>10:30 AM</div></div></article></div>`
+  );
+}
+function preview() {
+  const stage = $("#stage");
+  if (!stage) return;
+  const l = c.layouts[di],
+    stamp = $("#stamp"),
+    win = $("#window");
+  stage.style.backgroundImage = l.bg ? "url(/api/file/" + l.bg + ")" : "";
+  Object.assign(stamp.style, {
+    display: l.show ? "block" : "none",
+    font: l.size + "cqmin " + l.font,
+    color: l.color,
+    left: l.cx + "%",
+    top: l.cy + "%",
+  });
+  Object.assign(win.style, {
+    width: l.w + "%",
+    left: l.x + "%",
+    top: l.y + "%",
+  });
+  for (const [el, x, y] of [
+    [stamp, "cx", "cy"],
+    [win, "x", "y"],
+  ]) {
+    el.onpointerdown = (e) => {
+      el.setPointerCapture(e.pointerId);
+      const a = l[x],
+        b = l[y];
+      el.onpointermove = (m) => {
+        l[x] = Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(a + (100 * (m.clientX - e.clientX)) / stage.clientWidth),
+          ),
+        );
+        l[y] = Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(
+              b + (100 * (m.clientY - e.clientY)) / stage.clientHeight,
+            ),
+          ),
+        );
+        change();
+        preview();
+      };
+      el.onlostpointercapture = () => render();
+    };
+  }
+}
+const pages = {
+  Overview: overview,
+  Screens: screens,
+  Media: library,
+  Playlists: playlists,
+  Layouts: layouts,
+  Schedule: schedule,
+};
+function render() {
+  actions = [];
+  main.innerHTML = `<header><strong>✳ &nbsp; First Commerce</strong><div class=row>${btn(
+    "Sign out",
+    async () => {
+      if (!dirty || confirm("Discard unpublished changes?")) {
+        await api("logout", {});
+        dirty = false;
+        location.reload();
+      }
+    },
+  )}<button id=publish data-a=${act(publish)}>Publish changes${dirty ? " •" : ""}</button></div></header><nav>${Object.keys(
+    pages,
+  )
+    .map((p) =>
+      btn(
+        p,
+        () => {
+          tab = p;
+          render();
+        },
+        tab === p ? "active" : "",
+      ),
+    )
+    .join("")}</nav><h1>${tab}</h1>${pages[tab]()}`;
+  preview();
+  if (tab === "Media")
+    $("input[type=file]").onchange = (e) =>
+      upload([...e.target.files]).catch((err) => toast(err.message));
+}
+load().catch(() => login());
