@@ -84,3 +84,7 @@ Select the browser screen as the destination before testing a live override. All
 ### Optional Windows relay installer
 
 The per-user installer in [streaming/windows](streaming/windows) replaces the manual relay installation step. Read the [rehearsal guide](streaming/windows/Read%20me.txt) before use. Run setup between services with OBS closed. It installs no OBS plugin, firewall rule, startup task or service. It leaves Restream and OBS settings alone. To rebuild, run `python build.py` from streaming/windows with Python 3 and NSIS 3 on PATH. The installer needs internet for a checksum-verified FFmpeg download. The generated executable is unsigned.
+
+### Deploy a private preview snapshot
+
+From the Codex project root run `npm run predeploy` and `python rollout/package.py` with the preview data under .wrangler/portal. Treat the resulting ZIP and extracted directory as private. Never commit or share either. The snapshot excludes login details and temporary overrides, rotates screen IDs and fills an empty relay URL with the church LAN endpoint. Extract to a new folder. Use Node 24 LTS and run Deploy.cmd on Windows or `npm ci && node deploy.mjs` on macOS/Linux. Use an account with Workers Free, workers.dev and R2 enabled. Review the account and billing before confirming. For retries use the same folder and account. Keep wrangler.json for future updates. After setting your password run `npx wrangler secret delete SETUP_CODE` from the deployment directory.
