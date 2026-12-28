@@ -3,9 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node browser-build.js",
+    "predeploy": "node browser-build.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test"
+    "test": "prettier --check wrangler.jsonc && node --test"
   },
   "devDependencies": {
     "prettier": "^3.10.3",
