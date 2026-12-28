@@ -420,7 +420,7 @@ function audioPage() {
 function trackEditor(l, key) {
   const arr = l[key];
   return (
-    `<article><h2>${key === "music" ? "Background music" : "Slides · videos play muted"}</h2>` +
+    `<article><h2>${key === "music" ? "Background music · Loops continuously" : "Slides · videos play muted"}</h2>` +
     arr
       .map((m, i) => {
         const move = (j) =>

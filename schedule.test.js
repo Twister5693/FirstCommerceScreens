@@ -39,3 +39,19 @@ test("playlist seek and loop", () => {
   assert.deepEqual(position(items, 26500), { item: items[1], offset: 1.5 });
   assert.equal(position(items, 30000).item, items[0]);
 });
+
+test("music wraps through repeated cycles at fractional track boundaries", () => {
+  const songs = [{ seconds: 1.25 }, { seconds: 2.5 }];
+  for (const cycle of [0, 1, 2, 100000]) {
+    const start = cycle * 3750;
+    assert.equal(position(songs, start + 3749).item, songs[1]);
+    assert.deepEqual(position(songs, start + 3750), {
+      item: songs[0],
+      offset: 0,
+    });
+    assert.deepEqual(position([songs[0]], start + 1250), {
+      item: songs[0],
+      offset: 0,
+    });
+  }
+});

@@ -251,8 +251,22 @@ function tick() {
   }
   live.volume = on ? volume : 0;
   music.volume = on ? Math.max(0, music.volume - 0.2) : volume;
-  timed(music, position(list.music, now));
+  // Let the decoder repeat a single track even when browser timers slow down.
+  music.loop = list.music.length === 1;
+  const song = position(list.music, now);
+  // Track the scheduled start, including consecutive copies of the same file.
+  const start = song.item ? Math.round(now - song.offset * 1000) : null;
+  if (start !== music.scheduledStart) {
+    music.scheduledStart = start;
+    music.nextSeek = 0;
+  } else if (music.ended && song.item) {
+    // An early decoder end must not replay the tail before the next slot.
+    return;
+  }
+  timed(music, song);
 }
+// Advance immediately across the last-to-first boundary, even in a background tab.
+music.addEventListener("ended", tick);
 setInterval(tick, 150);
 if (!browser)
   for (const event of ["keydown", "contextmenu", "pointerdown", "touchstart"])
