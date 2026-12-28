@@ -98,3 +98,7 @@ Create one layout for each orientation under Layouts. Select Portrait or Landsca
 Under Screens choose a layout for **When the feed starts** only on participating displays. Publish changes. Off keeps normal playlists and existing schedules. A targeted manual override takes priority, followed by a scheduled window and then the automatic choice. End live suppresses automatic playback for the override duration. The player checks the configured WHEP feed locally. Any incoming video, including rehearsals, triggers automatic screens. Once frames arrive the player pauses background music before raising live volume. When the feed ends or stalls for 3.5 seconds, it returns to the current playlist position. Live audio respects mute and screen volume. No live audio track means silence during live video.
 
 Refresh browser players for new code. Update previously installed Pi player files and reboot before using automatic layouts. The Windows relay permits the Pi player origin by default. The cloud browser player also needs LAN access, browser permission, and the portal origin allowed in MediaMTX webrtcAllowOrigins. HTTPS browsers may require a trusted HTTPS relay. Keep the relay private.
+
+## Windows SD card migration
+
+See [the migration guide](setup/Readme.txt). Run `bash setup/package.sh` from a committed checkout to bundle the tracked player with the wizard. Run `pwsh -File setup/Test.ps1` for simulated backup tests.
