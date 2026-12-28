@@ -404,6 +404,22 @@ function audioPage() {
     `<article>${field("Audio playlist name", a, "name")}
  <p>Assigned to ${users.length ? users.map((s) => esc(s.name)).join(", ") : "no screens yet"}</p>
  ${btn(
+   "Restart audio now",
+   async () => {
+     if (dirty) throw Error("Publish your edits before restarting audio.");
+     if (!users.length) throw Error("Assign this playlist to a screen first.");
+     if (!a.music.length) throw Error("Add a song first.");
+     if (c.mute) throw Error("Unmute all on Overview first.");
+     await api("restart-audio", { id: a.id });
+     if ("BroadcastChannel" in window) {
+       const channel = new BroadcastChannel("screen-updates");
+       channel.postMessage("sync");
+       channel.close();
+     }
+     toast("Restart sent to " + users.length + " assigned screen(s)");
+   },
+   "",
+ )} ${btn(
    "Use on all screens",
    refresh(() => {
      c.defaultAudio = a.id;

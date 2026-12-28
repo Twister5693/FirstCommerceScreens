@@ -32,7 +32,15 @@ let c,
   lastFrame = 0,
   retry = 0,
   started = 0;
+let pollTimer,
+  requestNumber = 0;
+if (browser && "BroadcastChannel" in window) {
+  const updates = new BroadcastChannel("screen-updates");
+  updates.onmessage = () => poll();
+}
 async function poll() {
+  clearTimeout(pollTimer);
+  const request = ++requestNumber;
   try {
     const response = browser
       ? await fetch("/api/sync", {
@@ -43,6 +51,7 @@ async function poll() {
           body: "Browser · " + status,
         })
       : await fetch("/state?status=" + encodeURIComponent(status));
+    if (request !== requestNumber) return;
     if (browser && [403, 404].includes(response.status)) {
       c = null;
       sound.hidden = true;
@@ -55,6 +64,7 @@ async function poll() {
       return;
     }
     const next = await response.json();
+    if (request !== requestNumber) return;
     if (browser) document.title = next.screen.name;
 
     if (next) {
@@ -64,7 +74,8 @@ async function poll() {
   } catch {
     /* retry temporary network failures */
   } finally {
-    setTimeout(poll, browser ? 5000 : 2000);
+    if (request === requestNumber)
+      pollTimer = setTimeout(poll, browser ? 5000 : 2000);
   }
 }
 poll();
@@ -116,7 +127,12 @@ function timed(el, pos) {
     el.pause();
     return;
   }
-  const path = media + pos.item.id;
+  const path =
+    media +
+    pos.item.id +
+    (browser && el === music && c.audioRestart
+      ? "?restart=" + c.audioRestart
+      : "");
   if (el.getAttribute("src") !== path) {
     el.src = path;
     el.nextSeek = 0;
@@ -253,7 +269,15 @@ function tick() {
   music.volume = on ? Math.max(0, music.volume - 0.2) : volume;
   // Let the decoder repeat a single track even when browser timers slow down.
   music.loop = list.music.length === 1;
-  const song = position(list.music, now);
+  const restart = c.audioRestart || 0;
+  if (music.restart !== restart) {
+    music.restart = restart;
+    music.pause();
+    music.removeAttribute("src");
+    music.load();
+    music.scheduledStart = null;
+  }
+  const song = position(list.music, Math.max(0, now - restart));
   // Track the scheduled start, including consecutive copies of the same file.
   const start = song.item ? Math.round(now - song.offset * 1000) : null;
   if (start !== music.scheduledStart) {

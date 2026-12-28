@@ -91,6 +91,8 @@ export default {
       const { screens, audioLists, ...rest } = config;
       // Resolve centrally so existing kiosk versions can use shared audio.
       rest.lists = playbackLists(config, screen);
+      const aid = screen.audio || config.defaultAudio;
+      if (aid && aid !== "off") rest.audioRestart = await get("restart:" + aid);
       // Screen IDs are bearer credentials. Only send applicable instructions.
       const applies = (r) => !r.screen || r.screen === screen.id;
       rest.rules = rest.rules.filter(applies);
@@ -112,6 +114,15 @@ export default {
         .includes("session=" + session.token);
     if (!admin && !(screen && path.startsWith("file/") && req.method === "GET"))
       return denied();
+    if (path === "restart-audio" && post) {
+      const { id } = await req.json();
+      const playlist = config?.audioLists?.find((a) => a.id === id);
+      if (!playlist?.music.length)
+        return json({ error: "Publish a nonempty audio playlist first" }, 400);
+      const at = Date.now();
+      await put("restart:" + id, at);
+      return json({ at });
+    }
     if (path === "logout" && post) {
       await put("session", null);
       return json({});
