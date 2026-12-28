@@ -1,3 +1,4 @@
+import { separateAudio } from "./audio.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   uid = () => crypto.randomUUID();
@@ -51,7 +52,7 @@ const layout = (name) => ({
   w: 92,
   ...clock(),
 });
-const list = (name) => ({ id: uid(), name, slides: [], music: [] });
+const list = (name) => ({ id: uid(), name, slides: [] });
 const screen = (name) => ({
   id: uid(),
   name,
@@ -75,6 +76,7 @@ function fresh() {
 async function load() {
   const data = await api("state");
   c = data.config || fresh();
+  separateAudio(c);
   published = new Set(data.config?.screens.map((s) => s.id));
   seen = data.seen;
   dirty = !data.config;
@@ -152,8 +154,8 @@ async function publish() {
   for (const r of c.rules)
     if (!r.start || r.minutes < 1 || r.minutes > 1440 || !c.url)
       throw Error("Check service times, duration and feed URL");
-  for (const l of c.lists)
-    if ([...l.music, ...l.slides].some((m) => !(m.seconds > 0)))
+  for (const l of [...c.lists, ...c.audioLists])
+    if ((l.music || l.slides).some((m) => !(m.seconds > 0)))
       throw Error("Duration must be positive");
   if (c.screens.some((s) => s.volume < 0 || s.volume > 100))
     throw Error("Use volume 0–100");
@@ -241,7 +243,7 @@ function screens() {
               ? ["Landscape", "Portrait"]
               : ["Landscape", "90° clockwise", "180°", "90° counterclockwise"]
             ).map((name, i) => ({ name, id: i * 90 })),
-          )}${select("Playlist", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${field("Volume %", s, "volume", "number")}</div>${
+          )}${select("Slides", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${select("Background audio", s, "audio", [{ id: "", name: "Use default" }, ...audioOptions()])}${field("Volume %", s, "volume", "number")}</div>${
             s.browser
               ? `<hr>${btn("Open browser screen ↗", () => launchScreen(s), "")}`
               : `<details><summary>Pair this player</summary>Publish first. Enter this portal address and private token during installation.<p><code>${location.origin}<br>${s.id}</code></p>${btn(
@@ -334,7 +336,9 @@ function library() {
           "Delete",
           async () => {
             if (dirty) throw Error("Publish changes first");
-            if (JSON.stringify([c.lists, c.layouts]).includes(m.id))
+            if (
+              JSON.stringify([c.lists, c.audioLists, c.layouts]).includes(m.id)
+            )
               throw Error("Remove from playlists and layouts first");
             if (confirm("Permanently delete this file?")) {
               c.media.splice(i, 1);
@@ -379,37 +383,64 @@ function playlists() {
   return (
     chooser(c.lists, li, (i) => (li = i), list) +
     `<article>${field("Playlist name", l, "name")}</article>` +
-    ["slides", "music"]
-      .map((key) => {
-        const arr = l[key];
-        return (
-          `<article><h2>${key === "music" ? "Background music" : "Slides · videos play muted"}</h2>` +
-          arr
-            .map((m, i) => {
-              const move = (j) =>
-                refresh(() => {
-                  arr.splice(j, 0, arr.splice(i, 1)[0]);
-                });
-              return `<div class=row draggable=true data-list="${key}" data-i="${i}">⠿ ${esc(m.name)} ${m.type === "image" ? field("Seconds", m, "seconds", "number") : Math.round(m.seconds) + "s"} ${i ? btn("↑", move(i - 1)) : ""}${i < arr.length - 1 ? btn("↓", move(i + 1)) : ""}${remove(arr, i)}</div>`;
-            })
-            .join("") +
-          "<hr><div class=row>" +
-          (c.media
-            .filter((m) => (m.type === "audio") === (key === "music"))
-            .map((m) =>
-              btn(
-                "+ " + esc(m.name),
-                refresh(() => arr.push({ ...m })),
-              ),
-            )
-            .join("") || "Upload files in Media to add them here.") +
-          "</div></article>"
-        );
-      })
-      .join("") +
+    trackEditor(l, "slides") +
     "<article><h2>Playlist clock</h2>" +
     clockFields(c.clock) +
     "</article>"
+  );
+}
+let ai = 0;
+const audioOptions = () => [{ id: "off", name: "No music" }, ...c.audioLists];
+function audioPage() {
+  const a = c.audioLists[ai];
+  const users = c.screens.filter((s) => (s.audio || c.defaultAudio) === a.id);
+  return (
+    chooser(
+      c.audioLists,
+      ai,
+      (i) => (ai = i),
+      (name) => ({ id: uid(), name, music: [] }),
+    ) +
+    `<article>${field("Audio playlist name", a, "name")}
+ <p>Assigned to ${users.length ? users.map((s) => esc(s.name)).join(", ") : "no screens yet"}</p>
+ ${btn(
+   "Use on all screens",
+   refresh(() => {
+     c.defaultAudio = a.id;
+     for (const s of c.screens) s.audio = "";
+   }),
+   "",
+ )}
+ </article>` +
+    trackEditor(a, "music") +
+    `<article>${select("Default background audio", c, "defaultAudio", audioOptions(), render)}
+ <p>New screens use this default. Choose another playlist or No music under Screens for individual displays. Publish to apply changes.</p></article>`
+  );
+}
+function trackEditor(l, key) {
+  const arr = l[key];
+  return (
+    `<article><h2>${key === "music" ? "Background music" : "Slides · videos play muted"}</h2>` +
+    arr
+      .map((m, i) => {
+        const move = (j) =>
+          refresh(() => {
+            arr.splice(j, 0, arr.splice(i, 1)[0]);
+          });
+        return `<div class=row draggable=true data-list="${key}" data-i="${i}">⠿ ${esc(m.name)} ${m.type === "image" ? field("Seconds", m, "seconds", "number") : Math.round(m.seconds) + "s"} ${i ? btn("↑", move(i - 1)) : ""}${i < arr.length - 1 ? btn("↓", move(i + 1)) : ""}${remove(arr, i)}</div>`;
+      })
+      .join("") +
+    "<hr><div class=row>" +
+    (c.media
+      .filter((m) => (m.type === "audio") === (key === "music"))
+      .map((m) =>
+        btn(
+          "+ " + esc(m.name),
+          refresh(() => arr.push({ ...m })),
+        ),
+      )
+      .join("") || "Upload files in Media to add them here.") +
+    "</div></article>"
   );
 }
 let drag;
@@ -419,7 +450,8 @@ main.ondrop = (e) => {
   e.preventDefault();
   const dest = e.target.closest("[draggable]")?.dataset;
   if (drag && dest?.list === drag.list) {
-    const arr = c.lists[li][drag.list];
+    const arr =
+      drag.list === "music" ? c.audioLists[ai].music : c.lists[li].slides;
     arr.splice(dest.i, 0, arr.splice(drag.i, 1)[0]);
     change();
     render();
@@ -502,6 +534,7 @@ const pages = {
   Screens: screens,
   Media: library,
   Playlists: playlists,
+  Audio: audioPage,
   Layouts: layouts,
   Schedule: schedule,
 };

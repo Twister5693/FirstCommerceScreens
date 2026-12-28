@@ -1,3 +1,4 @@
+import { playbackLists } from "./public/audio.js";
 const json = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const uuid = () => crypto.randomUUID();
@@ -87,7 +88,9 @@ export default {
       (s) => "Bearer " + s.id === h.get("Authorization"),
     );
     if (path === "sync" && post && screen) {
-      const { screens, ...rest } = config;
+      const { screens, audioLists, ...rest } = config;
+      // Resolve centrally so existing kiosk versions can use shared audio.
+      rest.lists = playbackLists(config, screen);
       // Screen IDs are bearer credentials. Only send applicable instructions.
       const applies = (r) => !r.screen || r.screen === screen.id;
       rest.rules = rest.rules.filter(applies);
