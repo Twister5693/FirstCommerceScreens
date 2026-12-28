@@ -1,3 +1,4 @@
+import { kvMedia } from "./kv-media.js";
 import { playbackLists } from "./public/audio.js";
 const json = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -30,6 +31,7 @@ async function hash(password, salt) {
 }
 export default {
   async fetch(req, e) {
+    const media = e.MEDIA || kvMedia(e.MEDIA_KV);
     const url = new URL(req.url),
       path = url.pathname.slice(5),
       h = req.headers;
@@ -162,18 +164,23 @@ export default {
       )
         return json({ error: "Unsupported format or over 90 MB" }, 400);
       const id = uuid() + "." + ext;
-      await e.MEDIA.put(id, req.body);
+      await media.put(id, req.body);
       return json({ id });
     }
     if (path.startsWith("file/")) {
       const id = path.slice(5);
       if (req.method === "DELETE") {
-        await e.MEDIA.delete(id);
+        await media.delete(id);
         return json({});
       }
       const range = h.get("Range");
       const partial = range && /^bytes=([0-9]+-[0-9]*|-[0-9]+)$/.test(range);
-      const obj = await e.MEDIA.get(id, partial ? { range: h } : {});
+      const obj = await media.get(id, partial ? { range: h } : {});
+      if (obj?.invalid)
+        return new Response(null, {
+          status: 416,
+          headers: { "Content-Range": "bytes */" + obj.size },
+        });
       if (obj)
         return new Response(obj.body, {
           status: partial ? 206 : 200,

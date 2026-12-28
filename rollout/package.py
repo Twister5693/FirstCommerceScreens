@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as t:
   hashes[key]=hashlib.sha256(data).hexdigest()
   (private/key).write_bytes(data)
  for name,obj in [('content',c),('hashes',hashes)]: (private/(name+'.json')).write_text(json.dumps(obj))
- for f in ['worker.js','schema.sql','package-lock.json','package.json','rollout/deploy.mjs']:shutil.copy(f,dest)
+ for f in ['worker.js','kv-media.js','schema.sql','package-lock.json','package.json','rollout/deploy.mjs']:shutil.copy(f,dest)
  (dest/'Deploy.cmd').write_bytes(P('rollout/Deploy.cmd').read_text().replace('\n','\r\n').encode())
  (dest/'template.json').write_text(subprocess.check_output(['node_modules/.bin/prettier','--parser','json','wrangler.jsonc'],text=True))
  (dest/'public').mkdir()

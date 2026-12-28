@@ -1,5 +1,7 @@
 # First Commerce Screens
 
+**Existing church deployment** — [Open the portal](https://first-commerce-screens.long-paper-dd7f.workers.dev). Production uses D1 and private Workers KV. For updates from a clean checkout run `npm ci` then `npm run deploy -- --config wrangler.production.json` after Cloudflare authorization. Keep the existing database and namespace. Skip the new installation steps below. KV changes may take a minute to propagate. Check the Workers Free and KV usage limits in Cloudflare.
+
 Self-hosted church signage. A Cloudflare Worker serves the portal and API, D1 stores configuration, and a private R2 bucket holds uploads. Each Raspberry Pi runs a local cache and a Chromium kiosk. OBS stays connected to Restream. A second output goes to the Pi players over church Wi-Fi via MediaMTX on the Windows OBS computer. Only the live feed depends on that computer.
 
 This is a pilot build. Keep the original Yodeck cards until the rehearsal below succeeds.
