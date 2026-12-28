@@ -6,7 +6,7 @@ Name "First Commerce Screens Relay"
 OutFile "First-Commerce-Relay-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\First Commerce Screens Relay"
-SetCompressor /SOLID lzma
+SetCompressor zlib
 ShowInstDetails show
 !define MENU "$SMPROGRAMS\First Commerce Screens Relay"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\FirstCommerceRelay"

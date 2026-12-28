@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (out / "MediaMTX-LICENSE.txt").write_bytes(z.read("LICENSE"))
     for name in ["Start.cmd", "Check.cmd", "Read me.txt", "setup.nsi"]:
         (out / name).write_bytes(P(name).read_text().replace("\n","\r\n").encode("ascii"))
-    config = P("../mediamtx.yml").read_text().replace("runOnAvailable: ffmpeg ",r"runOnAvailable: .\ffmpeg.exe ")
+    config = P("../mediamtx.yml").read_text().replace("runOnAvailable: ffmpeg ",r"runOnAvailable: ./ffmpeg.exe ")
     (out / "mediamtx.yml").write_text("api: true\napiAddress: 127.0.0.1:9997\n"+config.replace("      - action: publish","      - action: api\n      - action: publish"))
     # Separate commands keep both invocations below NSIS's 1024-character limit.
     script = P("download.ps1").read_text()
