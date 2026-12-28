@@ -7,3 +7,7 @@ cache
 auto.crt
 auto.key
 player.tar
+
+/public/play.js
+/public/schedule.js
+/public/screen.html

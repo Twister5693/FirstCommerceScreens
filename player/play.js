@@ -7,6 +7,16 @@ const $ = (s) => document.querySelector(s),
   frame = $("#frame"),
   clock = $("time"),
   box = $("main");
+const browser = location.pathname === "/screen";
+const media = browser ? "/api/file/" : "/media/";
+if (browser) {
+  live.muted = music.muted = true;
+  window.addEventListener("click", () => {
+    live.muted = music.muted = false;
+    tick();
+    if (live.srcObject) live.play().catch(() => {});
+  });
+}
 let c,
   delta = 0,
   status = "Starting",
@@ -17,15 +27,36 @@ let c,
   started = 0;
 async function poll() {
   try {
-    const next = await (
-      await fetch("/state?status=" + encodeURIComponent(status))
-    ).json();
+    const response = browser
+      ? await fetch("/api/sync", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + sessionStorage.getItem("browserScreen"),
+          },
+          body: "Browser · " + status,
+        })
+      : await fetch("/state?status=" + encodeURIComponent(status));
+    if (browser && [403, 404].includes(response.status)) {
+      c = null;
+      stop();
+      music.pause();
+      clip.pause();
+      box.textContent = "Screen unavailable. Reopen from Screens.";
+      box.style.cssText =
+        "width:100%;height:100%;transform:translate(-50%,-50%);display:grid;place-items:center";
+      return;
+    }
+    const next = await response.json();
+    if (browser) document.title = next.screen.name;
+
     if (next) {
       c = next;
       delta = c.now - Date.now();
     }
+  } catch {
+    /* retry temporary network failures */
   } finally {
-    setTimeout(poll, 2000);
+    setTimeout(poll, browser ? 5000 : 2000);
   }
 }
 poll();
@@ -77,7 +108,7 @@ function timed(el, pos) {
     el.pause();
     return;
   }
-  const path = "/media/" + pos.item.id;
+  const path = media + pos.item.id;
   if (el.getAttribute("src") !== path) el.src = path;
   if (el.readyState && Math.abs(el.currentTime - pos.offset) > 0.18)
     el.currentTime = pos.offset;
@@ -85,7 +116,7 @@ function timed(el, pos) {
 }
 function image(el, id) {
   el.hidden = !id;
-  if (id && el.getAttribute("src") !== "/media/" + id) el.src = "/media/" + id;
+  if (id && el.getAttribute("src") !== media + id) el.src = media + id;
 }
 function place(el, x, y) {
   el.style.left = x + "%";
@@ -101,6 +132,15 @@ function tick() {
     height: turned ? "100vw" : "100vh",
     transform: "translate(-50%,-50%) rotate(" + s.rotation + "deg)",
   });
+  if (browser) {
+    const ratio = turned ? 9 / 16 : 16 / 9;
+    const width = Math.min(innerWidth, innerHeight * ratio);
+    Object.assign(box.style, {
+      width: width + "px",
+      height: width / ratio + "px",
+      transform: "translate(-50%,-50%)",
+    });
+  }
   const layout = c.layouts.find((l) => l.id === active(c, now));
   if (
     peer &&
@@ -143,5 +183,8 @@ function tick() {
   timed(music, position(list.music, now));
 }
 setInterval(tick, 150);
-for (const event of ["keydown", "contextmenu", "pointerdown", "touchstart"])
-  window.addEventListener(event, (e) => e.preventDefault(), { passive: false });
+if (!browser)
+  for (const event of ["keydown", "contextmenu", "pointerdown", "touchstart"])
+    window.addEventListener(event, (e) => e.preventDefault(), {
+      passive: false,
+    });

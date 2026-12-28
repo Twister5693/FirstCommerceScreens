@@ -75,6 +75,7 @@ function fresh() {
 async function load() {
   const data = await api("state");
   c = data.config || fresh();
+  published = new Set(data.config?.screens.map((s) => s.id));
   seen = data.seen;
   dirty = !data.config;
   render();
@@ -157,6 +158,7 @@ async function publish() {
   if (c.screens.some((s) => s.volume < 0 || s.volume > 100))
     throw Error("Use volume 0–100");
   seen = (await api("state", c)).seen;
+  published = new Set(c.screens.map((s) => s.id));
   dirty = false;
   render();
   toast("Published to players");
@@ -205,27 +207,53 @@ function overview() {
    },
  )}</div><div class=grid>${c.screens.map((s) => `<article><h2>${esc(s.name)}</h2>${summary(s)}<hr>${s.rotation % 180 ? "Portrait" : "Landscape"} · ${s.rotation}° · ${s.volume}% volume</article>`).join("")}</div>`;
 }
+function launchScreen(s) {
+  if (!published.has(s.id)) throw Error("Publish the new screen first.");
+  const win = window.open(
+    "about:blank",
+    "_blank",
+    "popup,width=540,height=900",
+  );
+  if (!win) throw Error("Allow pop-ups for this portal and try again.");
+  win.sessionStorage.setItem("browserScreen", s.id);
+  win.opener = null;
+  win.location.replace("/screen");
+  if (dirty) toast("Showing published settings. Publish to update the window.");
+}
+let published = new Set();
 function screens() {
   return (
+    `<article>${btn(
+      "+ Add browser screen",
+      refresh(() =>
+        c.screens.unshift({ ...screen("Browser test"), browser: true }),
+      ),
+      "",
+    )}<p style="margin:12px 0 0">Assign a playlist, publish changes, then open the screen in its own window. Click in the window to enable sound.</p></article>` +
     c.screens
       .map(
         (s, i) =>
           `<article>${summary(s)}<div class=row>${field("Name", s, "name")}${select(
-            "Mount / correction",
+            s.browser ? "Display shape" : "Mount / correction",
             s,
             "rotation",
-            ["Landscape", "90° clockwise", "180°", "90° counterclockwise"].map(
-              (name, i) => ({ name, id: i * 90 }),
-            ),
-          )}${select("Playlist", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${field("Volume %", s, "volume", "number")}</div><details><summary>Pair this player</summary>Publish first. Enter this portal address and private token during installation.<p><code>${location.origin}<br>${s.id}</code></p>${btn(
-            "Replace token",
-            refresh(() => {
-              const id = uid();
-              for (const r of [...c.rules, c.override])
-                if (r?.screen === s.id) r.screen = id;
-              s.id = id;
-            }),
-          )}</details><hr>${remove(c.screens, i)}</article>`,
+            (s.browser
+              ? ["Landscape", "Portrait"]
+              : ["Landscape", "90° clockwise", "180°", "90° counterclockwise"]
+            ).map((name, i) => ({ name, id: i * 90 })),
+          )}${select("Playlist", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${field("Volume %", s, "volume", "number")}</div>${
+            s.browser
+              ? `<hr>${btn("Open browser screen ↗", () => launchScreen(s), "")}`
+              : `<details><summary>Pair this player</summary>Publish first. Enter this portal address and private token during installation.<p><code>${location.origin}<br>${s.id}</code></p>${btn(
+                  "Replace token",
+                  refresh(() => {
+                    const id = uid();
+                    for (const r of [...c.rules, c.override])
+                      if (r?.screen === s.id) r.screen = id;
+                    s.id = id;
+                  }),
+                )}</details>`
+          }<hr>${remove(c.screens, i)}</article>`,
       )
       .join("") +
     btn(

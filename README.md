@@ -74,3 +74,9 @@ The kiosk has no on-screen controls. Keep keyboards, touch devices and USB ports
 Use Node 24. Run `npm ci`, set a disposable SETUP_CODE in a local .dev.vars file, then run `npx wrangler d1 execute commerce-screens --local --file schema.sql` and `npm run dev`. Local D1 and R2 are isolated. Run `npm test` and `npx wrangler deploy --dry-run`. For local playback run `npm ci` in player and start `node server.js` there with PORTAL and TOKEN environment variables. Open http://127.0.0.1:3300. Normal browsers can block autoplay.
 
 Edit anywhere with Git. Commit the real database ID if desired, never passwords or API tokens. Run `npm run deploy` on an authorized computer to publish portal code. For reviewed player updates copy the updated player folder over SSH, preserve cache, run `npm ci` in that folder and reboot. Content and schedule updates are automatic. Software deployment is manual.
+
+## Test without a Pi
+
+In Screens choose **+ Add browser screen**, assign a playlist and publish. Choose **Open browser screen ↗** on that card. Allow pop-ups for the portal and click inside the new window once for sound. The window shows an upright portrait or landscape display using the same scheduling and playback code as the Pi. With an empty playlist it shows Welcome. Publish edits to update the window within about five seconds. Keep the portal signed in for media access. Close the window to disconnect or remove the card and publish to revoke it.
+
+Select the browser screen as the destination before testing a live override. All screens includes physical displays. Live playback requires a reachable WHEP endpoint and browser permission for local network access. An HTTPS portal may require an HTTPS relay. Browser tests do not exercise the Pi cache or boot process.

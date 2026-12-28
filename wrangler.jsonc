@@ -1,4 +1,8 @@
 {
+  "build": {
+    "command": "node browser-build.js",
+    "watch_dir": ["player/play.js", "player/index.html", "player/schedule.js"],
+  },
   "name": "first-commerce-screens",
   "main": "worker.js",
   "compatibility_date": "2025-09-01",
