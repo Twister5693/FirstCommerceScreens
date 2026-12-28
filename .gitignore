@@ -11,3 +11,4 @@ player.tar
 /public/play.js
 /public/schedule.js
 /public/screen.html
+/streaming/windows/*.exe

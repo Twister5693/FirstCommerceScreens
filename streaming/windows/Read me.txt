@@ -1,0 +1,64 @@
+FIRST COMMERCE SCREENS   |   WINDOWS RELAY   |   1.0
+
+INSTALL ONLY
+Use a Windows 10/11 x64 PC and the normal OBS operator account. Allow at least
+400 MB free. Run the installer outside a service, with OBS closed. Internet
+access to GitHub is needed during setup. No admin login is required for setup.
+The installer is unsigned. Follow church IT policy if Windows blocks it.
+
+Setup installs MediaMTX 1.23.0 and FFmpeg 9.1 under
+%LOCALAPPDATA%\First Commerce Screens Relay. No changes to OBS, plugins,
+profiles, recording settings, Restream, system PATH or Windows services.
+No automatic launch. No network ports opened by setup. You can stop here.
+
+REHEARSE WITH NO OBS CHANGES
+1. Between broadcasts, open Start > First Commerce Screens Relay > Start relay.
+   It runs minimized. Cancel broad Windows firewall prompts. If a port is busy,
+   leave that program alone. The relay uses TCP 1935, 8554 and 9997 on this PC
+   only, TCP 8889 and UDP 8189 on the LAN. Keep the relay window open.
+2. Run Check relay and feed address. Note the URL on the church Wi-Fi or
+   Ethernet adapter. Reserve its IP in the router before relying on the URL.
+3. For a local test pattern, open Command Prompt as the operator and run
+
+cd /d "%LOCALAPPDATA%\First Commerce Screens Relay"
+ffmpeg.exe -re -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i anullsrc -t 60 -c:v libx264 -preset ultrafast -tune zerolatency -g 25 -bf 0 -c:a aac -f flv rtmp://127.0.0.1/input
+
+   This sends a silent 60-second pattern to the local relay only. No camera,
+   mic or Restream access. Run Check relay again after 10 seconds. Look for
+   input and service ready, with H264 and Opus on service. Close the relay
+   window when finished. It cannot switch the portal to live by itself.
+
+CHURCH NETWORK - OPTIONAL, ADMINISTRATOR
+The local feed has no viewer password. Only permit the actual player IPs on
+a trusted Private network. Use Windows Defender Firewall with Advanced
+Security > Inbound Rules > New Rule > Custom. Select the installed mediamtx.exe
+and allow TCP local port 8889 from the Pi IPs under Scope, Private profile
+only. Name the rule First Commerce WHEP. Repeat for UDP local port 8189 as
+First Commerce ICE. Do not open router ports, allow Public access or disable
+the firewall. Check for existing broad allow rules. Leave any unrelated rules
+alone. Use the reported /service/whep URL in Schedule during a rehearsal.
+Target a test display only. The computer and Pi must be able to reach each
+other locally. A remote browser outside church cannot test the LAN feed.
+
+LATER - OBS CONNECTION IS A SEPARATE DECISION
+Keep the current Restream server, key, recording and primary encoder intact.
+After a backup and a rehearsal window, use an independent secondary RTMP
+output. No OBS plugin is included or installed. If no secondary output is
+available, stop here until OBS version and plugin compatibility are checked.
+Server rtmp://127.0.0.1:1935   Key input
+Full address rtmp://127.0.0.1:1935/input
+H.264 without B frames, AAC stereo, 1 second keyframes. Start manually first.
+Confirm CPU/GPU load, OBS dropped frames, audio and Restream health. Stop
+only the secondary output if performance degrades. Never replace the primary
+destination. Keep the relay running while using the secondary output.
+
+OPTIONAL LOGIN START AND REMOVAL
+After rehearsal, copy the Start relay shortcut from the Start menu folder
+to shell:startup (Win+R) for this user. Remove that copy to undo login start.
+Stop the secondary output, close the relay window and use Start > First
+Commerce Screens Relay > Uninstall. Remove only the two named firewall rules
+if you created them. The uninstaller does not change firewall or OBS settings.
+
+MediaMTX https://github.com/bluenviron/mediamtx/releases/tag/v1.23.0
+FFmpeg https://github.com/GyanD/codexffmpeg/releases/tag/9.1
+License files are stored in the installation folder.

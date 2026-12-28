@@ -80,3 +80,7 @@ Edit anywhere with Git. Commit the real database ID if desired, never passwords 
 In Screens choose **+ Add browser screen**, assign a playlist and publish. Choose **Open browser screen ↗** on that card. Allow pop-ups for the portal and click inside the new window once for sound. The window shows an upright portrait or landscape display using the same scheduling and playback code as the Pi. With an empty playlist it shows Welcome. Publish edits to update the window within about five seconds. Keep the portal signed in for media access. Close the window to disconnect or remove the card and publish to revoke it.
 
 Select the browser screen as the destination before testing a live override. All screens includes physical displays. Live playback requires a reachable WHEP endpoint and browser permission for local network access. An HTTPS portal may require an HTTPS relay. Browser tests do not exercise the Pi cache or boot process.
+
+### Optional Windows relay installer
+
+The per-user installer in [streaming/windows](streaming/windows) replaces the manual relay installation step. Read the [rehearsal guide](streaming/windows/Read%20me.txt) before use. Run setup between services with OBS closed. It installs no OBS plugin, firewall rule, startup task or service. It leaves Restream and OBS settings alone. To rebuild, run `python build.py` from streaming/windows with Python 3 and NSIS 3 on PATH. The installer needs internet for a checksum-verified FFmpeg download. The generated executable is unsigned.
