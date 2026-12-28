@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as t:
  (dest/'Deploy.cmd').write_bytes(P('rollout/Deploy.cmd').read_text().replace('\n','\r\n').encode())
  (dest/'template.json').write_text(subprocess.check_output(['node_modules/.bin/prettier','--parser','json','wrangler.jsonc'],text=True))
  (dest/'public').mkdir()
- for f in ['index.html','app.js','audio.js','style.css','_headers','play.js','schedule.js','screen.html']:shutil.copy(P('public')/f,dest/'public')
+ for f in ['index.html','app.js','audio.js','geometry.js','style.css','_headers','play.js','schedule.js','screen.html']:shutil.copy(P('public')/f,dest/'public')
  for f in ['browser-build.js','schedule.test.js','audio.test.js']:shutil.copy(f,dest)
  (dest/'player').mkdir()
  for f in ['index.html','play.js','schedule.js']:shutil.copy(P('player')/f,dest/'player')

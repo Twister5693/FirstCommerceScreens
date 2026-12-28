@@ -250,3 +250,76 @@ hr {
     gap: 8px;
   }
 }
+.auto {
+  padding: 12px;
+  background: #f1f6f3;
+  border-radius: 10px;
+}
+.editor label {
+  margin-bottom: 12px;
+}
+.editor .upload {
+  display: inline-block;
+  margin: 14px 0 0;
+}
+.editor #stage {
+  margin: 18px auto;
+  outline: 1px solid #233c38;
+}
+#window {
+  background: #09191e70;
+  outline: 2px solid #ddff89;
+  border: 0;
+  z-index: 1;
+}
+#window span {
+  pointer-events: none;
+  font: 600 11px system-ui;
+  letter-spacing: 0.08em;
+  background: #16352eee;
+  padding: 5px 8px;
+  border-radius: 5px;
+  max-width: 100%;
+  overflow: hidden;
+}
+#window i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  border: 3px solid #165c50;
+  box-shadow: 0 1px 5px #0005;
+  touch-action: none;
+}
+#window i:after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+[data-corner^="n"] {
+  top: 0;
+}
+[data-corner^="s"] {
+  bottom: 0;
+}
+[data-corner$="w"] {
+  left: 0;
+  cursor: nesw-resize;
+}
+[data-corner$="e"] {
+  right: 0;
+  cursor: nesw-resize;
+}
+#window [data-corner="nw"],
+#window [data-corner="se"] {
+  cursor: nwse-resize;
+}
+#stamp {
+  z-index: 2;
+}
+@media (min-width: 850px) {
+  .editor {
+    grid-template-columns: 340px 1fr;
+  }
+}

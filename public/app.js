@@ -1,3 +1,4 @@
+import { videoRect } from "./geometry.js";
 import { separateAudio } from "./audio.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -9,8 +10,7 @@ let c,
   timer,
   dirty = false,
   li = 0,
-  di = 0,
-  wide = false;
+  di = 0;
 const esc = (v) =>
   String(v ?? "")
     .replaceAll("&", "&amp;")
@@ -151,6 +151,15 @@ async function publish() {
   new Intl.DateTimeFormat("en", { timeZone: c.zone });
   if (c.url && !/^https?:\/\/[^ ]+\/whep$/.test(c.url))
     throw Error("Enter a WHEP URL ending in /whep");
+  for (const s of c.screens) {
+    if (!s.autoLayout) continue;
+    if (!c.url) throw Error("Enter the WHEP feed URL under Schedule first.");
+    const l = c.layouts.find((l) => l.id === s.autoLayout);
+    if (!l || !!l.wide !== !(s.rotation % 180))
+      throw Error(
+        "Choose a matching automatic layout for " + s.name + " in Screens.",
+      );
+  }
   for (const r of c.rules)
     if (!r.start || r.minutes < 1 || r.minutes > 1440 || !c.url)
       throw Error("Check service times, duration and feed URL");
@@ -223,6 +232,16 @@ function launchScreen(s) {
   if (dirty) toast("Showing published settings. Publish to update the window.");
 }
 let published = new Set();
+function autoControl(s) {
+  const wide = !(s.rotation % 180);
+  const choices = c.layouts
+    .filter((l) => !!l.wide === wide || l.id === s.autoLayout)
+    .map((l) => ({
+      id: l.id,
+      name: l.name + (!!l.wide !== wide ? " (wrong orientation)" : ""),
+    }));
+  return `<div class="row auto">${select("When the feed starts · " + (wide ? "Landscape" : "Portrait"), s, "autoLayout", [{ id: "", name: "Off · follow schedule only" }, ...choices])}<small>${choices.length ? "Switch on live video and pause background music." : "Create a matching layout in Layouts first."}</small></div>`;
+}
 function screens() {
   return (
     `<article>${btn(
@@ -243,7 +262,8 @@ function screens() {
               ? ["Landscape", "Portrait"]
               : ["Landscape", "90° clockwise", "180°", "90° counterclockwise"]
             ).map((name, i) => ({ name, id: i * 90 })),
-          )}${select("Slides", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${select("Background audio", s, "audio", [{ id: "", name: "Use default" }, ...audioOptions()])}${field("Volume %", s, "volume", "number")}</div>${
+            render,
+          )}${select("Slides", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${select("Background audio", s, "audio", [{ id: "", name: "Use default" }, ...audioOptions()])}${field("Volume %", s, "volume", "number")}</div>${autoControl(s)}${
             s.browser
               ? `<hr>${btn("Open browser screen ↗", () => launchScreen(s), "")}`
               : `<details><summary>Pair this player</summary>Publish first. Enter this portal address and private token during installation.<p><code>${location.origin}<br>${s.id}</code></p>${btn(
@@ -297,7 +317,7 @@ function schedule() {
     )
   );
 }
-async function upload(files) {
+async function upload(files, artwork) {
   for (const file of files) {
     if (file.size > 9e7) throw Error("Maximum size is 90 MB");
     const type = file.type.split("/")[0],
@@ -318,6 +338,7 @@ async function upload(files) {
         file,
       );
       c.media.push({ id, type, seconds, name: file.name });
+      if (artwork) artwork.bg = id;
       change();
       render();
     } finally {
@@ -485,13 +506,45 @@ function clockFields(l) {
 }
 function layouts() {
   const l = c.layouts[di];
+  const wide = !!l.wide;
   return (
     chooser(c.layouts, di, (i) => (di = i), layout) +
-    `<div class=grid><article><div class=row>${field("Name", l, "name")}${select("Artwork", l, "bg", [{ id: "", name: "Default gradient" }, ...c.media.filter((m) => m.type === "image")], preview)}</div><hr><h2>Live window · 16:9</h2><div class=row>${["x", "y", "w"].map((k, i) => field(["Left %", "Top %", "Width %"][i], l, k, "number", [], preview)).join("")}</div><hr><h2>Service clock</h2>${clockFields(l)}<hr>Drag the clock and video in the preview. Set width to resize. Background artwork fills the screen and may crop.</article>
- <article><p>${btn(wide ? "Preview portrait" : "Preview landscape", () => {
-   wide = !wide;
-   render();
- })}</p><div id=stage style="width:${wide ? "100%" : "265px"};aspect-ratio:${wide ? "16/9" : "9/16"}"><div id=window>▶ LIVE SERVICE</div><div id=stamp>10:30 AM</div></div></article></div>`
+    `<div class="grid editor"><article>
+ ${field("Layout name", l, "name")}
+ <div class=row>${["Portrait", "Landscape"]
+   .map((label, i) =>
+     btn(
+       label,
+       refresh(() => {
+         l.wide = !!i;
+         Object.assign(l, videoRect(l, l.wide));
+       }),
+       wide === !!i ? "" : "quiet",
+     ),
+   )
+   .join("")}</div>
+ <hr>${select("Artwork", l, "bg", [{ id: "", name: "Default gradient" }, ...c.media.filter((m) => m.type === "image")], preview)}
+ <p><label class=upload>Upload artwork<input id=art type=file accept=".jpg,.jpeg,.png,.webp" style="display:none"></label></p>
+ <p>Drag the video into your artwork’s opening. Pull any corner to resize it. The video stays 16:9.</p>
+ ${btn(
+   "Center video",
+   refresh(() => {
+     l.x = (100 - l.w) / 2;
+     l.y = (100 - l.w * (wide ? 1 : 81 / 256)) / 2;
+   }),
+ )}
+ ${btn(
+   "Fit width",
+   refresh(() => {
+     l.w = 100;
+     l.x = 0;
+     l.y = wide ? 0 : 34.1796875;
+   }),
+ )}
+ <hr><h2>Service clock</h2>${clockFields(l)}
+ </article><article><h2>${wide ? "Landscape · 16:9" : "Portrait · 9:16"}</h2>
+ <div id=stage style="width:${wide ? "100%" : "min(100%,350px)"};aspect-ratio:${wide ? "16/9" : "9/16"}"><div id=window><span>LIVE VIDEO</span>${["nw", "ne", "sw", "se"].map((k) => `<i data-corner="${k}"></i>`).join("")}</div><div id=stamp>10:30 AM</div></div>
+ <small>Drag the clock to position it. Artwork fills the frame and may crop.</small></article></div>`
   );
 }
 function preview() {
@@ -508,10 +561,11 @@ function preview() {
     left: l.cx + "%",
     top: l.cy + "%",
   });
+  const rect = videoRect(l, l.wide);
   Object.assign(win.style, {
-    width: l.w + "%",
-    left: l.x + "%",
-    top: l.y + "%",
+    width: rect.w + "%",
+    left: rect.x + "%",
+    top: rect.y + "%",
   });
   for (const [el, x, y] of [
     [stamp, "cx", "cy"],
@@ -519,25 +573,30 @@ function preview() {
   ]) {
     el.onpointerdown = (e) => {
       el.setPointerCapture(e.pointerId);
-      const a = l[x],
-        b = l[y];
+      const initial = { ...l };
+      const corner = e.target.dataset.corner;
+      const bounds = stage.getBoundingClientRect();
       el.onpointermove = (m) => {
-        l[x] = Math.max(
-          0,
-          Math.min(
-            100,
-            Math.round(a + (100 * (m.clientX - e.clientX)) / stage.clientWidth),
-          ),
-        );
-        l[y] = Math.max(
-          0,
-          Math.min(
-            100,
-            Math.round(
-              b + (100 * (m.clientY - e.clientY)) / stage.clientHeight,
+        const dx = (100 * (m.clientX - e.clientX)) / bounds.width;
+        const dy = (100 * (m.clientY - e.clientY)) / bounds.height;
+        if (el === win)
+          Object.assign(l, videoRect(initial, l.wide, corner, dx, dy));
+        else {
+          l[x] = Math.max(
+            0,
+            Math.min(
+              100 * (1 - el.offsetWidth / bounds.width),
+              initial[x] + dx,
             ),
-          ),
-        );
+          );
+          l[y] = Math.max(
+            0,
+            Math.min(
+              100 * (1 - el.offsetHeight / bounds.height),
+              initial[y] + dy,
+            ),
+          );
+        }
         change();
         preview();
       };
@@ -580,6 +639,12 @@ function render() {
     )
     .join("")}</nav><h1>${tab}</h1>${pages[tab]()}`;
   preview();
+  if (tab === "Layouts")
+    $("#art").onchange = (e) => {
+      const file = e.target.files[0];
+      if (file?.type.startsWith("image/"))
+        upload([file], c.layouts[di]).catch((err) => toast(err.message));
+    };
   if (tab === "Media")
     $("input[type=file]").onchange = (e) =>
       upload([...e.target.files]).catch((err) => toast(err.message));

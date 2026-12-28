@@ -55,3 +55,18 @@ test("music wraps through repeated cycles at fractional track boundaries", () =>
     });
   }
 });
+
+test("live auto-switch is per display, with schedules and manual stops taking priority", () => {
+  const auto = { ...c, screen: { id: "a", autoLayout: "portrait" } };
+  assert.equal(active(c, at - 60000), "");
+  assert.equal(active(auto, at - 60000), "portrait");
+  assert.equal(
+    active({ ...auto, screen: { id: "b", autoLayout: "wide" } }, at - 60000),
+    "wide",
+  );
+  assert.equal(active(auto, at), "service");
+  assert.equal(
+    active({ ...auto, override: { until: at, layout: "" } }, at - 60000),
+    "",
+  );
+});

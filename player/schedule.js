@@ -19,7 +19,7 @@ export function active(c, now) {
       if (elapsed >= 0 && elapsed < r.minutes) return r.layout;
     }
   }
-  return "";
+  return c.screen.autoLayout || "";
 }
 export function position(items, time) {
   const total = items.reduce((a, x) => a + Number(x.seconds), 0);

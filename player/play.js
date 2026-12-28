@@ -91,15 +91,22 @@ async function connect(url) {
   const pc = (peer = new RTCPeerConnection());
   started = Date.now();
   source = url;
+  live.volume = 0;
   pc.ontrack = (e) => {
     if (peer !== pc) return;
     if (!live.srcObject) live.srcObject = new MediaStream();
     live.srcObject.addTrack(e.track);
+    if (e.track.kind === "video")
+      e.track.onended = () => {
+        if (peer === pc) stop();
+      };
     live.play().catch(() => {});
   };
   const observe = () => {
     if (peer === pc) {
+      const first = !lastFrame;
       lastFrame = Date.now();
+      if (first) tick();
       live.requestVideoFrameCallback(observe);
     }
   };
@@ -230,7 +237,8 @@ function tick() {
       transform: "translate(-50%,-50%)",
     });
   }
-  const layout = c.layouts.find((l) => l.id === active(c, now));
+  const selected = active(c, now);
+  const layout = c.layouts.find((l) => l.id === selected);
   if (
     peer &&
     (!layout ||
@@ -244,8 +252,19 @@ function tick() {
   $("#service").style.visibility = on ? "visible" : "hidden";
   if (on) {
     image(frame, layout.bg);
-    place(live, layout.x, layout.y);
-    live.style.width = layout.w + "%";
+    const width = Math.min(100, Math.max(10, layout.w));
+    place(
+      live,
+      Math.max(0, Math.min(layout.x, 100 - width)),
+      Math.max(
+        0,
+        Math.min(
+          layout.y,
+          100 - (((width * box.clientWidth) / box.clientHeight) * 9) / 16,
+        ),
+      ),
+    );
+    live.style.width = width + "%";
   }
   const style = on ? layout : c.clock;
   place(clock, style.cx, style.cy);
@@ -275,8 +294,15 @@ function tick() {
       status = "Audio failed to load";
     else if (!sound.hidden) status += " · waiting for sound";
   }
-  live.volume = on ? volume : 0;
-  music.volume = on ? Math.max(0, music.volume - 0.2) : volume;
+  if (on) {
+    music.volume = 0;
+    if (!music.paused) music.pause();
+    music.restart = null;
+    live.volume = volume;
+    return;
+  }
+  live.volume = 0;
+  music.volume = volume;
   // Let the decoder repeat a single track even when browser timers slow down.
   music.loop = list.music.length === 1;
   const restart = c.audioRestart || 0;
