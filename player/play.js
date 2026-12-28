@@ -134,10 +134,20 @@ function timed(el, pos) {
       ? "?restart=" + c.audioRestart
       : "");
   if (el.getAttribute("src") !== path) {
+    if (el === music) {
+      // Align once when joining a track. Repeated seeks interrupt the decoder.
+      const loadedAt = performance.now();
+      el.onloadedmetadata = () => {
+        el.onloadedmetadata = null;
+        const offset = pos.offset + (performance.now() - loadedAt) / 1000;
+        if (offset > 0.25 && offset < el.duration) el.currentTime = offset;
+      };
+    }
     el.src = path;
     el.nextSeek = 0;
   }
   if (
+    el !== music &&
     el.readyState &&
     !el.seeking &&
     el.seekable.length &&
@@ -282,7 +292,12 @@ function tick() {
   const start = song.item ? Math.round(now - song.offset * 1000) : null;
   if (start !== music.scheduledStart) {
     music.scheduledStart = start;
-    music.nextSeek = 0;
+    if (
+      music.ended &&
+      song.item &&
+      music.getAttribute("src")?.split("?")[0] === media + song.item.id
+    )
+      music.currentTime = 0;
   } else if (music.ended && song.item) {
     // An early decoder end must not replay the tail before the next slot.
     return;
