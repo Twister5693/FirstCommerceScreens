@@ -85,10 +85,23 @@ poll();
 // attempt isolates late error and frame events from previous connections.
 let localVideo;
 let localRetry = 0;
+const service = $("#service");
+const still = document.createElement("canvas");
+still.hidden = true;
+service.insertBefore(still, service.querySelector("time"));
+function freezeLive() {
+  if (!lastFrame || live.readyState < 2 || !live.videoWidth) return;
+  still.width = live.videoWidth;
+  still.height = live.videoHeight;
+  still.style.cssText = live.style.cssText;
+  still.getContext("2d").drawImage(live, 0, 0);
+  still.hidden = false;
+}
 function closeLocal() {
   const video = localVideo;
   if (!video) return;
   localVideo = null;
+  if (live === video) freezeLive();
   video.pause();
   video.removeAttribute("src");
   video.load();
@@ -105,7 +118,7 @@ function tryLocal() {
   video.playsInline = true;
   video.muted = true;
   video.style.cssText = "height:auto;aspect-ratio:16/9;opacity:0";
-  $("#service").append(video);
+  service.insertBefore(video, still);
   let seen = Date.now();
   function frameReady() {
     if (video !== localVideo) return;
@@ -134,6 +147,7 @@ function tryLocal() {
   });
 }
 function stop() {
+  if (peer) freezeLive();
   peer?.close();
   peer = null;
   source = "";
@@ -316,8 +330,9 @@ function tick() {
   const on = !!(layout && lastFrame);
 
   status = on ? "Live" : layout ? "Fallback • waiting for feed" : "Playlist";
-  $("#service").style.visibility = on ? "visible" : "hidden";
+  service.classList.toggle("active", on);
   if (on) {
+    still.hidden = true;
     image(frame, layout.bg);
     const width = Math.min(100, Math.max(10, layout.w));
     place(
@@ -333,17 +348,20 @@ function tick() {
     );
     live.style.width = width + "%";
   }
-  const style = on ? layout : c.clock;
-  place(clock, style.cx, style.cy);
-  clock.style.font = style.size + "cqmin " + style.font;
-  clock.style.color = style.color;
-  clock.textContent = style.show
-    ? new Date(now).toLocaleTimeString("en-US", {
-        timeZone: c.zone,
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : "";
+  updateClock(clock, c.clock);
+  if (on) updateClock($("#service time"), layout);
+  function updateClock(clock, style) {
+    place(clock, style.cx, style.cy);
+    clock.style.font = style.size + "cqmin " + style.font;
+    clock.style.color = style.color;
+    clock.textContent = style.show
+      ? new Date(now).toLocaleTimeString("en-US", {
+          timeZone: c.zone,
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "";
+  }
   const list = c.lists.find((l) => l.id === s.list) || c.lists[0];
   const visual = position(list.slides, now),
     video = visual.item?.type === "video";
@@ -351,7 +369,7 @@ function tick() {
   image(slide, !video && visual.item?.id);
   clip.hidden = !video;
   timed(clip, video ? visual : {});
-  $("section").hidden = !!visual.item || on;
+  $("section").hidden = !!visual.item;
   $("section").style.visibility = $("section").hidden ? "hidden" : "visible";
   const volume = c.mute ? 0 : s.volume / 100;
   if (browser) {

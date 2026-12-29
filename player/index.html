@@ -37,7 +37,20 @@
   }
   #service {
     background: linear-gradient(145deg, #154858, #0b1e33);
+    opacity: 0;
     visibility: hidden;
+    transition: opacity 800ms ease-in-out, visibility 0s 800ms;
+  }
+  #service.active {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  #service canvas {
+    position: absolute;
+    aspect-ratio: 16/9;
+    object-fit: contain;
+    background: black;
   }
   #service img {
     object-fit: cover;
@@ -56,10 +69,11 @@
 <main>
   <section>Welcome</section>
   <img id="slide" hidden /><video muted playsinline id="clip" hidden></video>
+  <time></time>
   <div id="service">
     <img id="frame" hidden /><video playsinline id="live"></video>
+    <time></time>
   </div>
-  <time></time>
 </main>
 <audio></audio>
 <script type="module" src="/play.js"></script>
