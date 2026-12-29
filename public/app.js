@@ -1,3 +1,4 @@
+import { mountSlides } from "./storyboard.js";
 import { videoRect } from "./geometry.js";
 import { separateAudio, playbackLists } from "./audio.js";
 const $ = (s) => document.querySelector(s),
@@ -525,9 +526,10 @@ function chooser(arr, index, set, add) {
 function playlists() {
   const l = c.lists[li];
   return (
+    '<div class="playlistTools">' +
     chooser(c.lists, li, (i) => (li = i), list) +
-    `<article>${field("Playlist name", l, "name")}</article>` +
-    trackEditor(l, "slides") +
+    `${field("Playlist name", l, "name")}</div>` +
+    "<div id=storyboard></div>" +
     "<article><h2>Playlist clock</h2>" +
     clockFields(c.clock) +
     "</article>"
@@ -769,6 +771,16 @@ function render() {
       if (file?.type.startsWith("image/"))
         upload([file], c.layouts[di]).catch((err) => toast(err.message));
     };
+  if (tab === "Playlists")
+    mountSlides({
+      root: $("#storyboard"),
+      slides: c.lists[li].slides,
+      media: c.media,
+      change,
+      esc,
+      upload,
+      toast,
+    });
   if (tab === "Media") {
     $("#mediaQuery").value = mediaQuery;
     $("#mediaType").value = mediaType;
