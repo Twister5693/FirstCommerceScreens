@@ -99,6 +99,21 @@ export default {
       const applies = (r) => !r.screen || r.screen === screen.id;
       rest.rules = rest.rules.filter(applies);
       if (rest.override && !applies(rest.override)) rest.override = null;
+      if (h.get("X-Home-Test") === "1") {
+        const matching = rest.layouts.filter(
+          (l) => !!l.wide === !(screen.rotation % 180),
+        );
+        const layout =
+          matching.find((l) => l.id === screen.autoLayout) || matching[0];
+        return json({
+          ...rest,
+          screen: { ...screen, autoLayout: layout?.id || "" },
+          url: "http://127.0.0.1:18889/service/whep",
+          rules: [],
+          override: null,
+          now: Date.now(),
+        });
+      }
       await sql(
         "INSERT INTO seen VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET t=excluded.t,info=excluded.info WHERE seen.t < excluded.t - 25000 OR seen.info != excluded.info",
         screen.id,

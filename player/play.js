@@ -8,6 +8,7 @@ const $ = (s) => document.querySelector(s),
   clock = $("time"),
   box = $("main");
 const browser = location.pathname === "/screen";
+const homeTest = browser && sessionStorage.getItem("homeTest") === "1";
 const media = browser ? "/api/file/" : "/media/";
 const sound = document.createElement("button");
 if (browser) {
@@ -46,6 +47,7 @@ async function poll() {
       ? await fetch("/api/sync", {
           method: "POST",
           headers: {
+            ...(homeTest ? { "X-Home-Test": "1" } : {}),
             Authorization: "Bearer " + sessionStorage.getItem("browserScreen"),
           },
           body: "Browser · " + status,
@@ -65,7 +67,8 @@ async function poll() {
     }
     const next = await response.json();
     if (request !== requestNumber) return;
-    if (browser) document.title = next.screen.name;
+    if (browser)
+      document.title = (homeTest ? "Home test • " : "") + next.screen.name;
 
     if (next) {
       c = next;
