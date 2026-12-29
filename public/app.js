@@ -218,12 +218,7 @@ function overview() {
    },
  )}</div><div class=grid>${c.screens.map((s) => `<article><h2>${esc(s.name)}</h2>${summary(s)}<hr>${s.rotation % 180 ? "Portrait" : "Landscape"} · ${s.rotation}° · ${s.volume}% volume</article>`).join("")}</div>`;
 }
-function launchScreen(s, home = false) {
-  if (home && dirty) throw Error("Publish your edits before testing.");
-  if (home && !c.layouts.some((l) => !!l.wide === !(s.rotation % 180)))
-    throw Error(
-      "Create and publish a layout matching this screen orientation first.",
-    );
+function launchScreen(s) {
   if (!published.has(s.id)) throw Error("Publish the new screen first.");
   const win = window.open(
     "about:blank",
@@ -232,8 +227,6 @@ function launchScreen(s, home = false) {
   );
   if (!win) throw Error("Allow pop-ups for this portal and try again.");
   win.sessionStorage.setItem("browserScreen", s.id);
-  if (home) win.sessionStorage.setItem("homeTest", "1");
-  else win.sessionStorage.removeItem("homeTest");
   win.opener = null;
   win.location.replace("/screen");
   if (dirty) toast("Showing published settings. Publish to update the window.");
@@ -270,7 +263,7 @@ function screens() {
               : ["Landscape", "90° clockwise", "180°", "90° counterclockwise"]
             ).map((name, i) => ({ name, id: i * 90 })),
             render,
-          )}${select("Slides", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${select("Background audio", s, "audio", [{ id: "", name: "Use default" }, ...audioOptions()])}${field("Volume %", s, "volume", "number")}</div>${autoControl(s)}<hr>${s.browser && /^(browser +)?test$/i.test(s.name.trim()) ? "<small>Open this screen, then run Start.cmd on this computer to test automatic live switching. Select a layout above first.</small>" : `${btn("Test home feed ↗", () => launchScreen(s, true))} <small>Only this window uses the Windows test feed. Uses the assigned live layout or first matching layout.</small>`}${
+          )}${select("Slides", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${select("Background audio", s, "audio", [{ id: "", name: "Use default" }, ...audioOptions()])}${field("Volume %", s, "volume", "number")}</div>${autoControl(s)}${
             s.browser
               ? `<hr>${btn("Open browser screen ↗", () => launchScreen(s), "")}`
               : `<details><summary>Pair this player</summary>Publish first. Enter this portal address and private token during installation.<p><code>${location.origin}<br>${s.id}</code></p>${btn(

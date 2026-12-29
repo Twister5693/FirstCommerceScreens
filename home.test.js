@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "./worker.js";
 
-test("home preview uses only matching layout and leaves player sync unchanged", async () => {
+test("browser screen sync preserves published layout and feed", async () => {
   let writes = 0;
   const config = {
-    screens: [{ id: "test", rotation: 90 }],
+    screens: [
+      { id: "test", browser: true, rotation: 90, autoLayout: "portrait" },
+    ],
     layouts: [
       { id: "wide", wide: true },
       { id: "portrait", wide: false },
@@ -34,10 +36,10 @@ test("home preview uses only matching layout and leaves player sync unchanged", 
   }
   const preview = await sync({ "X-Home-Test": "1" });
   assert.equal(preview.screen.autoLayout, "portrait");
-  assert.equal(preview.url, "http://127.0.0.1:18889/service/whep");
-  assert.equal(writes, 0);
+  assert.equal(preview.url, "church");
+  assert.equal(writes, 1);
   const normal = await sync({});
   assert.equal(normal.url, "church");
-  assert.equal(normal.screen.autoLayout, undefined);
-  assert.equal(writes, 1);
+  assert.equal(normal.screen.autoLayout, "portrait");
+  assert.equal(writes, 2);
 });

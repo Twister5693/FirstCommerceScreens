@@ -9,15 +9,6 @@ const $ = (s) => document.querySelector(s),
   box = $("main");
 let live = originalLive;
 const browser = location.pathname === "/screen";
-const homeTest = browser && sessionStorage.getItem("homeTest") === "1";
-function localTest(screen) {
-  return (
-    browser &&
-    screen.browser &&
-    screen.autoLayout &&
-    /^(browser +)?test$/i.test(screen.name.trim())
-  );
-}
 const media = browser ? "/api/file/" : "/media/";
 const sound = document.createElement("button");
 if (browser) {
@@ -56,7 +47,6 @@ async function poll() {
       ? await fetch("/api/sync", {
           method: "POST",
           headers: {
-            ...(homeTest ? { "X-Home-Test": "1" } : {}),
             Authorization: "Bearer " + sessionStorage.getItem("browserScreen"),
           },
           body: "Browser · " + status,
@@ -77,12 +67,9 @@ async function poll() {
     }
     const next = await response.json();
     if (request !== requestNumber) return;
-    if (browser)
-      document.title = (homeTest ? "Home test • " : "") + next.screen.name;
+    if (browser) document.title = next.screen.name;
 
     if (next) {
-      if (localTest(next.screen))
-        next.url = "http://127.0.0.1:18889/service/whep";
       c = next;
       delta = c.now - Date.now();
     }
@@ -313,9 +300,11 @@ function tick() {
       Date.now() - (lastFrame || started) > (lastFrame ? 3500 : 10000))
   )
     stop();
-  if (!layout) closeLocal();
+  const allowLocal =
+    browser && s.browser && s.autoLayout && selected === s.autoLayout && layout;
+  if (!allowLocal) closeLocal();
   if (
-    (homeTest || localTest(s)) &&
+    allowLocal &&
     layout &&
     !localVideo &&
     !lastFrame &&
