@@ -529,10 +529,8 @@ function playlists() {
     '<div class="playlistTools">' +
     chooser(c.lists, li, (i) => (li = i), list) +
     `${field("Playlist name", l, "name")}</div>` +
-    "<div id=storyboard></div>" +
-    "<article><h2>Playlist clock</h2>" +
-    clockFields(c.clock) +
-    "</article>"
+    playlistClock(l) +
+    "<div id=storyboard></div>"
   );
 }
 let ai = 0;
@@ -620,8 +618,61 @@ main.ondrop = (e) => {
   }
   drag = null;
 };
+function playlistClock(l) {
+  const assigned = c.screens.find((s) => (s.list || c.lists[0]?.id) === l.id);
+  const wide = assigned && !(assigned.rotation % 180);
+  return `<article class="clockPanel"><details id="clockPanel"><summary>Playlist clock <small>Drag to position</small></summary>
+ <div class="clockEditor"><div>
+ <p>Drag the time over a slide or click to place it. This clock is shared across all playlists.</p>
+ <label>Preview shape<select id="clockShape"><option value="portrait">Portrait</option><option value="landscape" ${wide ? "selected" : ""}>Landscape</option></select></label>
+ <label>Preview slide<select id="clockSlide"></select></label>
+ ${clockFields(c.clock)}
+ </div>
+ <div id="stage" class="clockStage"><div id="clockArt"></div><div id="stamp">10:30 AM</div></div></div>
+ </details></article>`;
+}
+function updateClockSlides() {
+  const menu = $("#clockSlide"),
+    current = menu.value;
+  const slides = c.lists[li].slides;
+  menu.replaceChildren(
+    ...slides.map((m, i) => new Option(i + 1 + " · " + m.name, m.id)),
+  );
+  if (!slides.length) menu.add(new Option("Default background", ""));
+  if (slides.some((m) => m.id === current)) menu.value = current;
+  menu.disabled = !slides.length;
+  function update() {
+    const stage = $("#stage"),
+      art = $("#clockArt");
+    const wide = $("#clockShape").value === "landscape";
+    stage.style.aspectRatio = wide ? "16/9" : "9/16";
+    stage.style.width = wide ? "100%" : "min(100%,300px)";
+    const m = slides.find((m) => m.id === menu.value);
+    art.replaceChildren();
+    if (m && $("#clockPanel").open) {
+      const el = document.createElement(m.type === "image" ? "img" : "video");
+      el.muted = true;
+      el.playsInline = true;
+      el.draggable = false;
+      el.src = "/api/file/" + m.id + (m.type === "video" ? "#t=0.1" : "");
+      art.append(el);
+    }
+    preview();
+  }
+  menu.onchange =
+    $("#clockShape").onchange =
+    $("#clockPanel").ontoggle =
+      update;
+  update();
+}
 function clockFields(l) {
-  return `<div class=row>${field("Show time ", l, "show", "checkbox", [], preview)}${field("Left %", l, "cx", "number", [], preview)}${field("Top %", l, "cy", "number", [], preview)}</div><div class=row>${field("Size %", l, "size", "number", [], preview)}${field("Color", l, "color", "color", [], preview)}${select(
+  return `<div class=row>${field("Show time ", l, "show", "checkbox", [], preview)}</div><div class=row><label>Size<input type="range" min="2" max="18" step="0.25" value="${Number(l.size)}" data-a="${act(
+    (el) => {
+      l.size = Number(el.value);
+      change();
+      preview();
+    },
+  )}"></label>${field("Color", l, "color", "color", [], preview)}${select(
     "Font",
     l,
     "font",
@@ -675,7 +726,7 @@ function layouts() {
 function preview() {
   const stage = $("#stage");
   if (!stage) return;
-  const l = c.layouts[di],
+  const l = tab === "Playlists" ? c.clock : c.layouts[di],
     stamp = $("#stamp"),
     win = $("#window");
   stage.style.backgroundImage = l.bg ? "url(/api/file/" + l.bg + ")" : "";
@@ -686,46 +737,72 @@ function preview() {
     left: l.cx + "%",
     top: l.cy + "%",
   });
-  const rect = videoRect(l, l.wide);
-  Object.assign(win.style, {
-    width: rect.w + "%",
-    left: rect.x + "%",
-    top: rect.y + "%",
-  });
-  for (const [el, x, y] of [
-    [stamp, "cx", "cy"],
-    [win, "x", "y"],
-  ]) {
+  stamp.tabIndex = 0;
+  stamp.setAttribute(
+    "aria-label",
+    "Clock position. Drag or move with arrow keys.",
+  );
+  function position(cx, cy) {
+    const bounds = stage.getBoundingClientRect();
+    if (!bounds.width || !l.show) return;
+    const area = stamp.getBoundingClientRect();
+    l.cx = Math.max(0, Math.min(100 * (1 - area.width / bounds.width), cx));
+    l.cy = Math.max(0, Math.min(100 * (1 - area.height / bounds.height), cy));
+    change();
+    preview();
+  }
+  stamp.onkeydown = (e) => {
+    const step = e.shiftKey ? 5 : 0.5;
+    const diff = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    }[e.key];
+    if (diff) {
+      e.preventDefault();
+      position(l.cx + diff[0], l.cy + diff[1]);
+    }
+  };
+  stage.onclick = (e) => {
+    if (e.target !== stage) return;
+    const b = stage.getBoundingClientRect(),
+      a = stamp.getBoundingClientRect();
+    position(
+      (100 * (e.clientX - b.left - a.width / 2)) / b.width,
+      (100 * (e.clientY - b.top - a.height / 2)) / b.height,
+    );
+  };
+  if (win) {
+    const rect = videoRect(l, l.wide);
+    Object.assign(win.style, {
+      width: rect.w + "%",
+      left: rect.x + "%",
+      top: rect.y + "%",
+    });
+  }
+  for (const el of [stamp, win].filter(Boolean)) {
     el.onpointerdown = (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
       el.setPointerCapture(e.pointerId);
-      const initial = { ...l };
-      const corner = e.target.dataset.corner;
-      const bounds = stage.getBoundingClientRect();
+      const initial = { ...l },
+        corner = e.target.dataset.corner,
+        bounds = stage.getBoundingClientRect();
       el.onpointermove = (m) => {
-        const dx = (100 * (m.clientX - e.clientX)) / bounds.width;
-        const dy = (100 * (m.clientY - e.clientY)) / bounds.height;
-        if (el === win)
-          Object.assign(l, videoRect(initial, l.wide, corner, dx, dy));
+        if (m.pointerId !== e.pointerId || !el.hasPointerCapture(m.pointerId))
+          return;
+        const dx = (100 * (m.clientX - e.clientX)) / bounds.width,
+          dy = (100 * (m.clientY - e.clientY)) / bounds.height;
+        if (el === stamp) position(initial.cx + dx, initial.cy + dy);
         else {
-          l[x] = Math.max(
-            0,
-            Math.min(
-              100 * (1 - el.offsetWidth / bounds.width),
-              initial[x] + dx,
-            ),
-          );
-          l[y] = Math.max(
-            0,
-            Math.min(
-              100 * (1 - el.offsetHeight / bounds.height),
-              initial[y] + dy,
-            ),
-          );
+          Object.assign(l, videoRect(initial, l.wide, corner, dx, dy));
+          change();
+          preview();
         }
-        change();
-        preview();
       };
-      el.onlostpointercapture = () => render();
+      el.onlostpointercapture = () => {
+        el.onpointermove = null;
+      };
     };
   }
 }
@@ -774,6 +851,7 @@ function render() {
   if (tab === "Playlists")
     mountSlides({
       root: $("#storyboard"),
+      updateClockSlides,
       slides: c.lists[li].slides,
       media: c.media,
       change,

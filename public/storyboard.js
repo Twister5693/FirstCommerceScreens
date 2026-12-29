@@ -7,6 +7,7 @@ function duration(seconds) {
 
 export function mountSlides({
   root,
+  updateClockSlides = () => {},
   slides,
   media,
   change,
@@ -91,6 +92,7 @@ export function mountSlides({
         )
         .join("") || "<p>Add images or videos from the library below.</p>";
     total();
+    updateClockSlides();
     if (index !== undefined) {
       change();
       const el = strip.children[index];

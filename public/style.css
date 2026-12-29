@@ -1096,3 +1096,64 @@ input[type="checkbox"] {
     margin-bottom: 12px;
   }
 }
+.clockPanel {
+  padding: 14px 20px;
+}
+.clockPanel summary {
+  margin: 0;
+  font-weight: 650;
+}
+.clockPanel summary small {
+  margin-left: 10px;
+  font-weight: 400;
+}
+.clockEditor {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+  gap: 22px;
+  padding-top: 18px;
+  align-items: start;
+}
+.clockEditor label {
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.clockEditor > div:first-child {
+  min-width: 0;
+}
+#clockArt,
+#clockArt > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  pointer-events: none;
+}
+#stage {
+  cursor: crosshair;
+}
+#stamp {
+  cursor: grab;
+  outline: 1px dashed #ffffffad;
+  outline-offset: 3px;
+}
+#stamp:active {
+  cursor: grabbing;
+}
+#stamp:focus-visible {
+  outline: 2px solid #9aae9a;
+}
+input[type="range"] {
+  padding: 0;
+  height: 42px;
+  accent-color: #0f2741;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .clockEditor {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
