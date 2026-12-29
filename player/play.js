@@ -3,12 +3,21 @@ const $ = (s) => document.querySelector(s),
   music = $("audio"),
   clip = $("#clip"),
   slide = $("#slide"),
-  live = $("#live"),
+  originalLive = $("#live"),
   frame = $("#frame"),
   clock = $("time"),
   box = $("main");
+let live = originalLive;
 const browser = location.pathname === "/screen";
 const homeTest = browser && sessionStorage.getItem("homeTest") === "1";
+function localTest(screen) {
+  return (
+    browser &&
+    screen.browser &&
+    screen.autoLayout &&
+    /^(browser +)?test$/i.test(screen.name.trim())
+  );
+}
 const media = browser ? "/api/file/" : "/media/";
 const sound = document.createElement("button");
 if (browser) {
@@ -19,10 +28,10 @@ if (browser) {
   document.body.append(sound);
   live.muted = music.muted = true;
   window.addEventListener("click", () => {
-    live.muted = music.muted = false;
+    originalLive.muted = live.muted = music.muted = false;
     sound.hidden = true;
     tick();
-    if (live.srcObject) live.play().catch(() => {});
+    if (live.srcObject || live.src) live.play().catch(() => {});
   });
 }
 let c,
@@ -55,6 +64,7 @@ async function poll() {
       : await fetch("/state?status=" + encodeURIComponent(status));
     if (request !== requestNumber) return;
     if (browser && [403, 404].includes(response.status)) {
+      closeLocal();
       c = null;
       sound.hidden = true;
       stop();
@@ -71,6 +81,8 @@ async function poll() {
       document.title = (homeTest ? "Home test • " : "") + next.screen.name;
 
     if (next) {
+      if (localTest(next.screen))
+        next.url = "http://127.0.0.1:18889/service/whep";
       c = next;
       delta = c.now - Date.now();
     }
@@ -82,45 +94,59 @@ async function poll() {
   }
 }
 poll();
-let shared;
-const share = document.createElement("button");
-if (homeTest && navigator.mediaDevices?.getDisplayMedia) {
-  share.style.cssText = sound.style.cssText + ";bottom:auto;top:3%;z-index:20";
-  share.textContent = "Use /service tab";
-  document.body.append(share);
-  share.onclick = async (event) => {
-    event.stopPropagation();
-    share.disabled = true;
-    try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: "browser" },
-        audio: true,
-        selfBrowserSurface: "exclude",
-        monitorTypeSurfaces: "exclude",
-      });
+// Home tests use a single loopback WebM stream. A new element for each
+// attempt isolates late error and frame events from previous connections.
+let localVideo;
+let localRetry = 0;
+function closeLocal() {
+  const video = localVideo;
+  if (!video) return;
+  localVideo = null;
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  video.remove();
+  localRetry = Date.now() + 1200;
+  if (live === video) {
+    live = originalLive;
+    live.hidden = false;
+    lastFrame = 0;
+  }
+}
+function tryLocal() {
+  const video = (localVideo = document.createElement("video"));
+  video.playsInline = true;
+  video.muted = true;
+  video.style.cssText = "height:auto;aspect-ratio:16/9;opacity:0";
+  $("#service").append(video);
+  let seen = Date.now();
+  function frameReady() {
+    if (video !== localVideo) return;
+    if (live !== video) {
       stop();
-      shared = stream;
-      live.srcObject = stream;
-      live.volume = 0;
-      live.muted = false;
-      stream.getVideoTracks()[0].onended = () => {
-        if (shared === stream) {
-          stop();
-          tick();
-        }
-      };
-      await live.play();
-      if (shared === stream) tick();
-    } catch (error) {
-      if (shared) stop();
-    } finally {
-      share.disabled = false;
+      originalLive.hidden = true;
+      video.muted = originalLive.muted;
+      video.volume = 0;
+      video.style.opacity = "1";
+      live = video;
     }
+    lastFrame = seen = Date.now();
+    video.requestVideoFrameCallback(frameReady);
+  }
+  const timer = setInterval(() => {
+    if (video !== localVideo) return clearInterval(timer);
+    if (Date.now() - seen > (live === video ? 2500 : 9000)) closeLocal();
+  }, 500);
+  video.onerror = video.onended = () => {
+    if (video === localVideo) closeLocal();
   };
+  video.src = "http://127.0.0.1:18891/live.webm";
+  video.requestVideoFrameCallback(frameReady);
+  video.play().catch(() => {
+    if (video === localVideo) closeLocal();
+  });
 }
 function stop() {
-  shared?.getTracks().forEach((track) => track.stop());
-  shared = null;
   peer?.close();
   peer = null;
   source = "";
@@ -287,10 +313,19 @@ function tick() {
       Date.now() - (lastFrame || started) > (lastFrame ? 3500 : 10000))
   )
     stop();
-  if (!layout && shared) stop();
-  if (!shared && layout && c.url && !peer && Date.now() > retry) connect(c.url);
-  const on = !!(layout && (shared ? live.readyState >= 2 : lastFrame));
-  if (homeTest) share.hidden = on;
+  if (!layout) closeLocal();
+  if (
+    (homeTest || localTest(s)) &&
+    layout &&
+    !localVideo &&
+    !lastFrame &&
+    Date.now() > localRetry
+  )
+    tryLocal();
+  if (live === originalLive && layout && c.url && !peer && Date.now() > retry)
+    connect(c.url);
+  const on = !!(layout && lastFrame);
+
   status = on ? "Live" : layout ? "Fallback • waiting for feed" : "Playlist";
   $("#service").style.visibility = on ? "visible" : "hidden";
   if (on) {

@@ -270,7 +270,7 @@ function screens() {
               : ["Landscape", "90° clockwise", "180°", "90° counterclockwise"]
             ).map((name, i) => ({ name, id: i * 90 })),
             render,
-          )}${select("Slides", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${select("Background audio", s, "audio", [{ id: "", name: "Use default" }, ...audioOptions()])}${field("Volume %", s, "volume", "number")}</div>${autoControl(s)}<hr>${btn("Test home feed ↗", () => launchScreen(s, true))} <small>Only this window uses the Windows test feed. Uses the assigned live layout or first matching layout.</small>${
+          )}${select("Slides", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${select("Background audio", s, "audio", [{ id: "", name: "Use default" }, ...audioOptions()])}${field("Volume %", s, "volume", "number")}</div>${autoControl(s)}<hr>${s.browser && /^(browser +)?test$/i.test(s.name.trim()) ? "<small>Open this screen, then run Start.cmd on this computer to test automatic live switching. Select a layout above first.</small>" : `${btn("Test home feed ↗", () => launchScreen(s, true))} <small>Only this window uses the Windows test feed. Uses the assigned live layout or first matching layout.</small>`}${
             s.browser
               ? `<hr>${btn("Open browser screen ↗", () => launchScreen(s), "")}`
               : `<details><summary>Pair this player</summary>Publish first. Enter this portal address and private token during installation.<p><code>${location.origin}<br>${s.id}</code></p>${btn(
