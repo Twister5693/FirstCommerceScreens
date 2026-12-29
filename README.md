@@ -36,7 +36,7 @@ Enter the one-time setup password at the secret prompt. It is deliberately absen
 3. On **Media** upload licensed local files, at most 90 MB each. Use PNG, JPEG or WebP graphics, 1080p or smaller H.264 MP4, and MP3 audio for compatibility. Wait for uploads to finish and publish. All players cache the entire library. Allow enough free space for it on every card.
 4. On **Playlists** add slides, reorder and set still durations. Under **Audio** create a playlist, add uploaded tracks and select **Use on all screens** to share it across existing and future screens. Override **Background audio** per screen or choose **No music** to silence only the background tracks. Videos play muted under the music. The two loops run independently against a shared epoch. Screens sharing an audio playlist synchronize independently of their slides. Normal artwork fits without cropping, with margins when proportions differ. Set the playlist clock here. Publish.
 5. Under **Layouts** add service artwork, then drag the clock and 16:9 window. Width controls size. Preview both orientations. Service artwork fills the canvas and may crop. Use the same layout when it fits, or create separate layouts and target individual screens. Check that all elements stay inside the preview. To center a 100% wide window on a 9:16 canvas set left to 0 and top to 34.18%.
-6. **Overview** shows last heartbeat on refresh. Live controls publish pending edits too. Allow about 12 seconds plus stream startup for a manual change, longer during downloads. Schedule known transitions in advance. End live temporarily forces normal playback. Resume schedule clears the override. Extend applies to a manual override. To extend a scheduled service use Go live now with the remaining minutes. One override is stored at a time.
+6. **Overview** shows the last player check-in. Refresh status to see recent changes. Use Edit to configure a screen and Preview to check changes before publishing.
 
 ## 3. Install each player
 
@@ -67,7 +67,7 @@ The kiosk has no on-screen controls. Keep keyboards, touch devices and USB ports
 ## 5. Rehearse before replacing Yodeck
 
 - Check the sample player after a cold boot with no input devices. Verify orientation, audio, clock, and Wi-Fi reconnect. Check a second Pi running the same playlist for drift. Timing is best effort, not sample-accurate. Use one audio source per acoustic area if echoes are audible.
-- Start both OBS outputs. Verify Restream separately. Schedule a short window, reboot mid-service, stop and restart OBS, try the manual override and verify the timed return. Measure delay with a stopwatch visible to the camera. Recheck with all four players.
+- Start both OBS outputs. Verify Restream separately. Schedule a short window, reboot mid-service, stop and restart OBS, and verify the return to the playlist. Measure delay with a stopwatch visible to the camera. Recheck with all four players.
 - Disconnect WAN while keeping Wi-Fi up. Confirm cached slides continue and a scheduled local feed still works. After a power loss the Pi 4 needs network time or an external real-time clock for correct scheduling. New edits require cloud connectivity.
 - Only move the remaining screens after the pilot passes. Power off and restore the old card to roll back.
 
@@ -81,7 +81,7 @@ Edit anywhere with Git. Commit the real database ID if desired, never passwords 
 
 In Screens choose **+ Add browser screen**, assign a playlist and publish. Choose **Open browser screen ↗** on that card. Allow pop-ups for the portal and click inside the new window once for sound. The window shows an upright portrait or landscape display using the same scheduling and playback code as the Pi. With an empty playlist it shows Welcome. Publish edits to update the window within about five seconds. Keep the portal signed in for media access. Close the window to disconnect or remove the card and publish to revoke it.
 
-Select the browser screen as the destination before testing a live override. All screens includes physical displays. Live playback requires a reachable WHEP endpoint and browser permission for local network access. An HTTPS portal may require an HTTPS relay. Browser tests do not exercise the Pi cache or boot process.
+**Preview** on Overview or Screens opens a snapshot of current edits. Select a sample live layout to check artwork, video placement, clock and fades. Choose Playlist to return. Reopen to pick up edits. Preview uses the signed-in session and never reports a player heartbeat or connects to OBS. The published browser screen requires network access to the church relay for live video.
 
 ### Optional Windows relay installer
 
@@ -95,7 +95,7 @@ From the Codex project root run `npm run predeploy` and `python rollout/package.
 
 Create one layout for each orientation under Layouts. Select Portrait or Landscape and upload artwork in the same aspect ratio. Move the video by dragging inside it. Pull any corner to resize around the opposite corner. A 16:9 window preserves the full service frame. Legacy layouts initially appear as portrait. Use separate saved layouts for different placements.
 
-Under Screens choose a layout for **When the feed starts** only on participating displays. Publish changes. Off keeps normal playlists and existing schedules. A targeted manual override takes priority, followed by a scheduled window and then the automatic choice. End live suppresses automatic playback for the override duration. The player checks the configured WHEP feed locally. Any incoming video, including rehearsals, triggers automatic screens. Once frames arrive the player pauses background music before raising live volume. When the feed ends or stalls for 3.5 seconds, it returns to the current playlist position. Live audio respects mute and screen volume. No live audio track means silence during live video.
+Under Screens choose a layout for **When the feed starts** only on participating displays. Publish changes. Off keeps normal playlists and existing schedules. A scheduled window takes priority over the automatic layout. The player checks the configured WHEP feed locally. Any incoming video, including rehearsals, triggers automatic screens. Once frames arrive the player pauses background music before raising live volume. When the feed ends or stalls for 3.5 seconds, it returns to the current playlist position. Live audio respects mute and screen volume. No live audio track means silence during live video.
 
 Refresh browser players for new code. Update previously installed Pi player files and reboot before using automatic layouts. The Windows relay permits the Pi player origin by default. The cloud browser player also needs LAN access, browser permission, and the portal origin allowed in MediaMTX webrtcAllowOrigins. HTTPS browsers may require a trusted HTTPS relay. Keep the relay private.
 

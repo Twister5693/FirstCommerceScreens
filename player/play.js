@@ -18,6 +18,7 @@ if (browser) {
   document.body.append(sound);
   live.muted = music.muted = true;
   window.addEventListener("click", () => {
+    if (previewData) return;
     live.muted = music.muted = false;
     sound.hidden = true;
     tick();
@@ -34,7 +35,84 @@ let c,
   started = 0;
 let pollTimer,
   requestNumber = 0;
-if (browser && "BroadcastChannel" in window) {
+const previewData =
+  browser &&
+  location.hash === "#preview" &&
+  sessionStorage.getItem("previewData");
+let sampleId = "";
+if (previewData) {
+  c = JSON.parse(previewData);
+  document.title = c.screen.name + " · Beacon preview";
+  const tools = document.createElement("aside");
+  tools.innerHTML =
+    '<strong></strong><select aria-label="Preview content"></select><button>Enable sound</button>';
+  tools.querySelector("strong").textContent =
+    c.screen.name + (c.draft ? " · Draft preview" : " · Preview");
+  const menu = tools.querySelector("select");
+  menu.add(new Option("Playlist", ""));
+  for (const l of c.layouts)
+    menu.add(
+      new Option(
+        "Sample live · " +
+          l.name +
+          (l.id === c.screen.autoLayout ? " (auto)" : ""),
+        l.id,
+      ),
+    );
+  const audio = tools.querySelector("button");
+  audio.onclick = () => {
+    music.muted = !music.muted;
+    audio.textContent = music.muted ? "Enable sound" : "Mute";
+    tick();
+  };
+  audio.hidden = c.mute || !c.screen.volume || !c.lists[0].music.length;
+  tools.onclick = (e) => e.stopPropagation();
+  document.body.append(tools);
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext("2d");
+  let timer;
+  function draw() {
+    const t = Date.now() / 1000;
+    const color = ctx.createLinearGradient(0, 0, 1280, 720);
+    color.addColorStop(0, "#0f2741");
+    color.addColorStop(1, "#42655f");
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 1280, 720);
+    ctx.strokeStyle = "#9aae9a";
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 7; i++) {
+      ctx.beginPath();
+      ctx.arc(1170, 660, 200 + i * 42 + Math.sin(t) * 36, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "white";
+    ctx.font = "bold 66px system-ui";
+    ctx.fillText("Sample live video", 70, 355);
+    ctx.font = "34px system-ui";
+    ctx.fillText("Beacon   /   16:9", 74, 418);
+    ctx.fillStyle = "#9aae9a";
+    ctx.fillRect(0, 704, (1280 * (t % 6)) / 6, 16);
+  }
+  menu.onchange = () => {
+    sampleId = menu.value;
+    clearInterval(timer);
+    if (sampleId) {
+      draw();
+      timer = setInterval(draw, 66);
+      if (!live.srcObject) live.srcObject = canvas.captureStream(15);
+      live.muted = true;
+      live.play().catch(() => {});
+    } else if (live.srcObject) {
+      freezeLive();
+      live.srcObject.getTracks().forEach((track) => track.stop());
+      live.srcObject = null;
+    }
+    tick();
+  };
+}
+if (browser && !previewData && "BroadcastChannel" in window) {
   const updates = new BroadcastChannel("screen-updates");
   updates.onmessage = () => poll();
 }
@@ -78,13 +156,14 @@ async function poll() {
       pollTimer = setTimeout(poll, browser ? 5000 : 2000);
   }
 }
-poll();
+if (!previewData) poll();
 const service = $("#service");
 const still = document.createElement("canvas");
 still.hidden = true;
 service.insertBefore(still, service.querySelector("time"));
 function freezeLive() {
-  if (!lastFrame || live.readyState < 2 || !live.videoWidth) return;
+  if ((!lastFrame && !previewData) || live.readyState < 2 || !live.videoWidth)
+    return;
   still.width = live.videoWidth;
   still.height = live.videoHeight;
   still.style.cssText = live.style.cssText;
@@ -243,14 +322,16 @@ function tick() {
   });
   if (browser) {
     const ratio = turned ? 9 / 16 : 16 / 9;
-    const width = Math.min(innerWidth, innerHeight * ratio);
+    const top = previewData ? $("aside").offsetHeight : 0;
+    const width = Math.min(innerWidth, (innerHeight - top) * ratio);
     Object.assign(box.style, {
+      top: (innerHeight + top) / 2 + "px",
       width: width + "px",
       height: width / ratio + "px",
       transform: "translate(-50%,-50%)",
     });
   }
-  const selected = active(c, now);
+  const selected = previewData ? sampleId : active(c, now);
   const layout = c.layouts.find((l) => l.id === selected);
   if (
     peer &&
@@ -260,7 +341,7 @@ function tick() {
   )
     stop();
   if (layout && c.url && !peer && Date.now() > retry) connect(c.url);
-  const on = !!(layout && lastFrame);
+  const on = !!(layout && (previewData ? sampleId : lastFrame));
 
   status = on ? "Live" : layout ? "Fallback • waiting for feed" : "Playlist";
   service.classList.toggle("active", on);
@@ -307,7 +388,10 @@ function tick() {
   const volume = c.mute ? 0 : s.volume / 100;
   if (browser) {
     sound.hidden =
-      !volume || !(on || list.music.length) || !(on ? live : music).muted;
+      !!previewData ||
+      !volume ||
+      !(on || list.music.length) ||
+      !(on ? live : music).muted;
     if (!on && list.music.length && music.error)
       status = "Audio failed to load";
     else if (!sound.hidden) status += " · waiting for sound";

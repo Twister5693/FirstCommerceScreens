@@ -1,5 +1,5 @@
 import { videoRect } from "./geometry.js";
-import { separateAudio } from "./audio.js";
+import { separateAudio, playbackLists } from "./audio.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   uid = () => crypto.randomUUID();
@@ -78,6 +78,7 @@ async function load() {
   c = data.config || fresh();
   separateAudio(c);
   published = new Set(data.config?.screens.map((s) => s.id));
+  delete c.override;
   seen = data.seen;
   dirty = !data.config;
   render();
@@ -102,7 +103,8 @@ const btn = (text, f, style = "quiet") =>
   `<button class="${style}" data-a="${act(f)}">${text}</button>`;
 function change() {
   dirty = true;
-  $("#publish").textContent = "Publish changes •";
+  $("#publish").disabled = false;
+  $("#publish").textContent = "Publish changes";
 }
 function field(label, obj, key, type = "text", options = [], after = () => {}) {
   const val = obj[key],
@@ -176,56 +178,122 @@ async function publish() {
   render();
   toast("Published to players");
 }
+const heartbeat = (s) => seen.find((r) => r.id === s.id);
+const online = (s) => Date.now() - heartbeat(s)?.t < 45000;
 function summary(s) {
-  const row = seen.find((r) => r.id === s.id),
-    online = row && Date.now() - row.t < 45000;
-  return `<span class="tag ${online ? "online" : ""}">${online ? "● Online · " + esc(row.info) : row ? "Offline · " + new Date(row.t).toLocaleString() : "Awaiting connection"}</span>`;
+  const row = heartbeat(s);
+  if (!row) return '<span class="tag">Not connected</span>';
+  if (!online(s))
+    return (
+      '<span class="tag">Offline</span><small>Last seen ' +
+      new Date(row.t).toLocaleString() +
+      "</small>"
+    );
+  const info = row.info
+    .replace(/^Browser · /, "")
+    .replace("Fallback • waiting for feed", "Playlist · waiting for feed");
+  return (
+    '<span class="tag online">Online</span><small>' + esc(info) + "</small>"
+  );
 }
-const control = { screen: "", minutes: 75 };
-function overview() {
-  const o = c.override?.until > Date.now() ? c.override : null;
-  control.layout ||= c.layouts[0].id;
-  const command = async (layout) => {
-    if (layout && !c.url) throw Error("Set the feed URL in Schedule first");
-    if (control.minutes < 1) throw Error("Enter a positive duration");
-    c.override =
-      layout === null
-        ? null
-        : {
-            layout,
-            until: Date.now() + control.minutes * 60000,
-            screen: control.screen,
-          };
-    await publish();
+function openPreview(s) {
+  const lists = playbackLists(c, s);
+  const layouts = c.layouts.filter((l) => !!l.wide === !(s.rotation % 180));
+  const data = {
+    screen: {
+      name: s.name,
+      rotation: s.rotation,
+      volume: s.volume,
+      autoLayout: s.autoLayout,
+    },
+    layouts,
+    lists,
+    clock: c.clock,
+    zone: c.zone,
+    mute: c.mute,
+    draft: dirty,
   };
-  return `<article class=hero><small style="color:#c9d8cb">BROADCAST CONTROL</small><h2>${o ? (o.layout ? "Live override" : "Playlist override") + " until " + new Date(o.until).toLocaleTimeString() : "Following schedule"}</h2>
- <div class=row>${select("Destination", control, "screen", targets())}${select("Layout", control, "layout", c.layouts)}${field("Minutes", control, "minutes", "number")}</div>
- <div class=row>${btn("● Go live now", () => command(control.layout))}${btn("End live", () => command(""))}${
-   o
-     ? btn("Resume schedule", () => command(null)) +
-       btn("+15 min", async () => {
-         o.until += 900000;
-         await publish();
-       })
-     : ""
- }${btn(c.mute ? "Unmute all" : "Mute all", async () => {
-   c.mute = !c.mute;
-   await publish();
- })}</div></article><p>Controls publish all edits. End live forces the playlist for the selected duration. One override at a time.</p>
- <div class=row><h2>Displays · ${c.screens.length}</h2>${btn(
-   "Refresh status",
-   async () => {
-     seen = (await api("state")).seen;
-     render();
-   },
- )}</div><div class=grid>${c.screens.map((s) => `<article><h2>${esc(s.name)}</h2>${summary(s)}<hr>${s.rotation % 180 ? "Portrait" : "Landscape"} · ${s.rotation}° · ${s.volume}% volume</article>`).join("")}</div>`;
+  const win = window.open(
+    "about:blank",
+    "_blank",
+    s.rotation % 180
+      ? "popup,width=530,height=920"
+      : "popup,width=1080,height=700",
+  );
+  if (!win) throw Error("Allow pop-ups for Beacon to preview this screen.");
+  try {
+    win.sessionStorage.removeItem("browserScreen");
+    win.sessionStorage.setItem("previewData", JSON.stringify(data));
+    win.opener = null;
+    win.location.replace("/screen#preview");
+  } catch (error) {
+    win.close();
+    throw error;
+  }
+}
+const previewButton = (s) =>
+  btn("Preview", () => openPreview(s), "previewButton");
+function identity(s) {
+  const vertical = s.rotation % 180;
+  return `<div class="identity"><i class="displayIcon ${vertical ? "vertical" : ""}" aria-hidden="true"></i><div><b>${esc(s.name || "Untitled screen")}</b><small>${s.browser ? "Browser" : "Player"} · ${vertical ? "Portrait" : "Landscape"}</small></div></div>`;
+}
+function cards() {
+  return (
+    c.screens
+      .map((s, i) => {
+        const list = c.lists.find((l) => l.id === s.list) || c.lists[0];
+        const audio = c.audioLists.find(
+          (a) => a.id === (s.audio || c.defaultAudio),
+        );
+        const layout = c.layouts.find((l) => l.id === s.autoLayout);
+        return `<article class="displayRow">${identity(s)}<div class="health">${summary(s)}</div><div class="assigned"><b>${esc(list.name)}</b><small>${esc(audio?.name || "No music")} · ${c.mute ? "Muted" : s.volume + "%"}</small></div><div class="automatic">${esc(layout?.name || "Off")}</div><div class="actions">${previewButton(s)}${btn(
+          "Edit",
+          () => {
+            editing = i;
+            tab = "Screens";
+            render();
+            document
+              .querySelector(".expanded")
+              .scrollIntoView({ block: "nearest" });
+          },
+        )}</div></article>`;
+      })
+      .join("") ||
+    "<article>No screens yet. Add your first display under Screens.</article>"
+  );
+}
+function overview() {
+  const count = c.screens.filter(online).length;
+  return `<div class="metrics"><div><span>Online</span><b>${count} <small>of ${c.screens.length} screens</small></b></div><div><span>Automatic live</span><b>${c.screens.filter((s) => s.autoLayout).length} <small>enabled</small></b></div><div><span>Audio</span>${btn(
+    c.mute ? "Unmute all" : "Mute all",
+    async () => {
+      if (dirty) throw Error("Publish edits before changing global audio.");
+      c.mute = !c.mute;
+      try {
+        await publish();
+      } catch (e) {
+        c.mute = !c.mute;
+        throw e;
+      }
+    },
+    "quiet",
+  )}</div></div>
+ <div class="sectionHead"><h2>Displays</h2>${btn("Refresh status", async () => {
+   seen = (await api("state")).seen;
+   render();
+   toast("Status updated");
+ })}</div>
+ <div class="fleet"><div class="displayRow headings"><span>Screen</span><span>Connection</span><span>Slides & music</span><span>Auto layout</span><span></span></div>${cards()}</div>
+ <p class="note">Preview shows your current edits in a separate window. Try a live layout with sample video from anywhere.</p>`;
 }
 function launchScreen(s) {
   if (!published.has(s.id)) throw Error("Publish the new screen first.");
   const win = window.open(
     "about:blank",
     "_blank",
-    "popup,width=540,height=900",
+    s.rotation % 180
+      ? "popup,width=540,height=900"
+      : "popup,width=1080,height=640",
   );
   if (!win) throw Error("Allow pop-ups for this portal and try again.");
   win.sessionStorage.setItem("browserScreen", s.id);
@@ -244,52 +312,84 @@ function autoControl(s) {
     }));
   return `<div class="row auto">${select("When the feed starts · " + (wide ? "Landscape" : "Portrait"), s, "autoLayout", [{ id: "", name: "Off · follow schedule only" }, ...choices])}<small>${choices.length ? "Switch on live video and pause background music." : "Create a matching layout in Layouts first."}</small></div>`;
 }
+let editing = -1;
 function screens() {
+  const add = (browser) =>
+    refresh(() => {
+      editing = c.screens.length;
+      c.screens.push({
+        ...screen(browser ? "Browser screen" : "New screen"),
+        browser,
+      });
+    });
   return (
-    `<article>${btn(
-      "+ Add browser screen",
-      refresh(() =>
-        c.screens.unshift({ ...screen("Browser test"), browser: true }),
-      ),
-      "",
-    )}<p style="margin:12px 0 0">Assign a playlist, publish changes, then open the screen in its own window. Click in the window to enable sound.</p></article>` +
+    `<div class="row screenTools">${btn("+ Add player", add(false), "")}${btn("+ Add browser screen", add(true))}</div>` +
     c.screens
-      .map(
-        (s, i) =>
-          `<article>${summary(s)}<div class=row>${field("Name", s, "name")}${select(
-            s.browser ? "Display shape" : "Mount / correction",
-            s,
-            "rotation",
-            (s.browser
-              ? ["Landscape", "Portrait"]
-              : ["Landscape", "90° clockwise", "180°", "90° counterclockwise"]
-            ).map((name, i) => ({ name, id: i * 90 })),
-            render,
-          )}${select("Slides", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${select("Background audio", s, "audio", [{ id: "", name: "Use default" }, ...audioOptions()])}${field("Volume %", s, "volume", "number")}</div>${autoControl(s)}${
-            s.browser
-              ? `<hr>${btn("Open browser screen ↗", () => launchScreen(s), "")}`
-              : `<details><summary>Pair this player</summary>Publish first. Enter this portal address and private token during installation.<p><code>${location.origin}<br>${s.id}</code></p>${btn(
-                  "Replace token",
-                  refresh(() => {
-                    const id = uid();
-                    for (const r of [...c.rules, c.override])
-                      if (r?.screen === s.id) r.screen = id;
-                    s.id = id;
-                  }),
-                )}</details>`
-          }<hr>${remove(c.screens, i)}</article>`,
-      )
-      .join("") +
-    btn(
-      "+ Add screen",
-      refresh(() => c.screens.push(screen("New screen"))),
-      "",
-    )
+      .map((s, i) => {
+        const open = editing === i;
+        return `<article class="device ${open ? "expanded" : ""}"><div class="deviceHead">${identity(s)}<div class="health">${summary(s)}</div><div class="actions">${s.browser ? btn("Open browser screen", () => launchScreen(s), "") : ""}${previewButton(s)}${btn(
+          open ? "Done" : "Edit",
+          () => {
+            editing = open ? -1 : i;
+            render();
+          },
+        )}</div></div>${
+          open
+            ? `
+ <hr><div class="settings">${field("Screen name", s, "name")}${select(
+   s.browser ? "Display shape" : "Mount correction",
+   s,
+   "rotation",
+   (s.browser
+     ? ["Landscape", "Portrait"]
+     : ["Landscape", "90° clockwise", "180°", "90° counterclockwise"]
+   ).map((name, i) => ({ name, id: i * 90 })),
+   render,
+ )}${field("Volume %", s, "volume", "number")}${select("Slide playlist", s, "list", [{ id: "", name: "Default" }, ...c.lists])}${select("Background audio", s, "audio", [{ id: "", name: "Use default" }, ...audioOptions()])}</div>
+ ${autoControl(s)}
+ <div class="sectionHead">${
+   s.browser
+     ? "<small>Open browser screen uses published settings.</small>"
+     : `<details><summary>Pair this player</summary><p>Publish first. Enter the portal address and private token on the Pi.</p><code>${location.origin}<br>${s.id}</code><br>${btn(
+         "Replace token",
+         () => {
+           if (
+             !confirm(
+               "Replacing the token will disconnect this player once published. Continue?",
+             )
+           )
+             return;
+           const id = uid();
+           for (const r of c.rules) if (r.screen === s.id) r.screen = id;
+           s.id = id;
+           change();
+           render();
+         },
+       )}</details>`
+ }${btn(
+   "Remove screen",
+   () => {
+     if (
+       !confirm("Remove this screen and its scheduled services when published?")
+     )
+       return;
+     c.rules = c.rules.filter((r) => r.screen !== s.id);
+     c.screens.splice(i, 1);
+     editing = -1;
+     change();
+     render();
+   },
+   "danger",
+ )}</div>`
+            : ""
+        }</article>`;
+      })
+      .join("")
   );
 }
 function schedule() {
   return (
-    `<article><div class=row>${field("Church time zone (IANA)", c, "zone")}${field("MediaMTX WebRTC URL · http://LAN-IP:8889/service/whep", c, "url")}</div></article><p>Live windows repeat weekly unless a date is set. The first matching window wins. Announcements play at all other times.</p>` +
+    `<article><div class=row>${field("Church time zone (IANA)", c, "zone")}${field("Live feed URL (WHEP)", c, "url")}</div></article><p>Live windows repeat weekly unless a date is set. The first matching window wins. Outside these windows, each screen follows its automatic live setting.</p>` +
     c.rules
       .map(
         (r, i) =>
@@ -340,6 +440,7 @@ async function upload(files, artwork) {
         file,
       );
       c.media.push({ id, type, seconds, name: file.name });
+      mediaQuery = mediaType = "";
       if (artwork) artwork.bg = id;
       change();
       render();
@@ -349,13 +450,33 @@ async function upload(files, artwork) {
   }
   toast("Uploaded · publish to save your library");
 }
+let mediaQuery = "",
+  mediaType = "";
+function filterMedia() {
+  mediaQuery = $("#mediaQuery").value;
+  mediaType = $("#mediaType").value;
+  let count = 0;
+  document.querySelectorAll(".library article").forEach((card, i) => {
+    const m = c.media[i];
+    card.hidden = !!(
+      (mediaType && m.type !== mediaType) ||
+      !m.name.toLowerCase().includes(mediaQuery.trim().toLowerCase())
+    );
+    if (!card.hidden) count++;
+    else card.querySelector("audio,video")?.pause();
+  });
+  $("#mediaCount").textContent = count + " of " + c.media.length + " files";
+  $("#emptyMedia").hidden = count > 0;
+}
 function library() {
   return (
-    `<article><label class=upload>+ Upload media<input hidden style="display:none" type=file multiple accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mp3,.m4a,.ogg"></label> &nbsp; 90 MB per file · images, video and audio</article><div class=grid>` +
+    `<article class="row uploadBar"><label class=upload>+ Upload media<input hidden style="display:none" type=file multiple accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mp3,.m4a,.ogg"></label> <small>Images, video and audio · 90 MB per file</small></article>
+ <div class="mediaTools"><input id="mediaQuery" type="search" placeholder="Find media by name" aria-label="Find media by name"><select id="mediaType" aria-label="Filter by type"><option value="">All types</option><option value="image">Images</option><option value="video">Videos</option><option value="audio">Audio</option></select><small role="status" id="mediaCount"></small></div>
+ <p id="emptyMedia" hidden>${c.media.length ? "No matches. Try a different name or file type." : "Upload a file to start your media library."}</p><div class="grid library">` +
     c.media
       .map((m, i) => {
         const src = "/api/file/" + m.id;
-        return `<article>${m.type === "image" ? '<img src="' + src + '">' : "<" + m.type + ' controls preload=metadata src="' + src + '"></' + m.type + ">"}<p>${esc(m.name)}</p>${btn(
+        return `<article>${m.type === "image" ? '<img alt="" loading=lazy src="' + src + '">' : "<" + m.type + ' controls preload=none src="' + src + '"></' + m.type + ">"}<p>${esc(m.name)}</p>${btn(
           "Delete",
           async () => {
             if (dirty) throw Error("Publish changes first");
@@ -378,7 +499,7 @@ function library() {
 }
 function chooser(arr, index, set, add) {
   return (
-    "<div class=row>" +
+    "<div class=chooser>" +
     arr
       .map((l, i) =>
         btn(
@@ -466,7 +587,7 @@ function trackEditor(l, key) {
           refresh(() => {
             arr.splice(j, 0, arr.splice(i, 1)[0]);
           });
-        return `<div class=row draggable=true data-list="${key}" data-i="${i}">⠿ ${esc(m.name)} ${m.type === "image" ? field("Seconds", m, "seconds", "number") : Math.round(m.seconds) + "s"} ${i ? btn("↑", move(i - 1)) : ""}${i < arr.length - 1 ? btn("↓", move(i + 1)) : ""}${remove(arr, i)}</div>`;
+        return `<div class="row track" draggable=true data-list="${key}" data-i="${i}"><span>⠿  ${esc(m.name)}</span> ${m.type === "image" ? field("Seconds", m, "seconds", "number") : Math.round(m.seconds) + "s"} ${i ? btn("↑", move(i - 1)) : ""}${i < arr.length - 1 ? btn("↓", move(i + 1)) : ""}${remove(arr, i)}</div>`;
       })
       .join("") +
     "<hr><div class=row>" +
@@ -626,7 +747,7 @@ function render() {
         location.reload();
       }
     },
-  )}<button id=publish data-a=${act(publish)}>Publish changes${dirty ? " •" : ""}</button></div></header><nav>${Object.keys(
+  )}<button id=publish data-a=${act(publish)} ${dirty ? "" : "disabled"}>${dirty ? "Publish changes" : "Published ✓"}</button></div></header><nav>${Object.keys(
     pages,
   )
     .map((p) =>
@@ -640,6 +761,7 @@ function render() {
       ),
     )
     .join("")}</nav><h1>${tab}</h1>${pages[tab]()}`;
+  $("nav .active").setAttribute("aria-current", "page");
   preview();
   if (tab === "Layouts")
     $("#art").onchange = (e) => {
@@ -647,8 +769,13 @@ function render() {
       if (file?.type.startsWith("image/"))
         upload([file], c.layouts[di]).catch((err) => toast(err.message));
     };
-  if (tab === "Media")
+  if (tab === "Media") {
+    $("#mediaQuery").value = mediaQuery;
+    $("#mediaType").value = mediaType;
+    $("#mediaQuery").oninput = $("#mediaType").onchange = filterMedia;
+    filterMedia();
     $("input[type=file]").onchange = (e) =>
       upload([...e.target.files]).catch((err) => toast(err.message));
+  }
 }
 load().catch(() => login());
