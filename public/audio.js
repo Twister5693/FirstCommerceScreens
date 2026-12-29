@@ -32,6 +32,7 @@ export function playbackLists(c, s) {
   if (!c.audioLists) return c.lists;
   const tracks =
     c.audioLists.find((a) => a.id === (s.audio || c.defaultAudio))?.music || [];
-  const selected = c.lists.find((l) => l.id === s.list) || c.lists[0];
+  const selected = c.lists.find((l) => l.id === s.list) ||
+    c.lists[0] || { slides: [] };
   return [{ ...selected, music: tracks }];
 }

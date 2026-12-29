@@ -368,6 +368,7 @@ function tick() {
     place(clock, style.cx, style.cy);
     clock.style.font = style.size + "cqmin " + style.font;
     clock.style.color = style.color;
+    clock.style.textShadow = style.textShadow || "";
     clock.textContent = style.show
       ? new Date(now).toLocaleTimeString("en-US", {
           timeZone: c.zone,

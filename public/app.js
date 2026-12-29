@@ -247,7 +247,7 @@ function cards() {
           (a) => a.id === (s.audio || c.defaultAudio),
         );
         const layout = c.layouts.find((l) => l.id === s.autoLayout);
-        return `<article class="displayRow">${identity(s)}<div class="health">${summary(s)}</div><div class="assigned"><b>${esc(list.name)}</b><small>${esc(audio?.name || "No music")} · ${c.mute ? "Muted" : s.volume + "%"}</small></div><div class="automatic">${esc(layout?.name || "Off")}</div><div class="actions">${previewButton(s)}${btn(
+        return `<article class="displayRow">${identity(s)}<div class="health">${summary(s)}</div><div class="assigned"><b>${esc(list?.name ?? "Welcome")}</b><small>${esc(audio?.name || "No music")} · ${c.mute ? "Muted" : s.volume + "%"}</small></div><div class="automatic">${esc(layout?.name || "Off")}</div><div class="actions">${previewButton(s)}${btn(
           "Edit",
           () => {
             editing = i;
@@ -404,20 +404,22 @@ function schedule() {
           )}${field("Once on (optional)", r, "date", "date")}${field("Start", r, "start", "time")}${field("Minutes", r, "minutes", "number")}</div><div class=row>${select("Layout", r, "layout", c.layouts)}${select("Destination", r, "screen", targets())}${remove(c.rules, i)}</div></article>`,
       )
       .join("") +
-    btn(
-      "+ Add service",
-      refresh(() =>
-        c.rules.push({
-          day: 0,
-          date: "",
-          start: "10:30",
-          minutes: 75,
-          layout: c.layouts[0].id,
-          screen: "",
-        }),
-      ),
-      "",
-    )
+    (!c.layouts.length
+      ? "<p>Create a layout before adding a service.</p>"
+      : btn(
+          "+ Add service",
+          refresh(() =>
+            c.rules.push({
+              day: 0,
+              date: "",
+              start: "10:30",
+              minutes: 75,
+              layout: c.layouts[0].id,
+              screen: "",
+            }),
+          ),
+          "",
+        ))
   );
 }
 async function upload(files, artwork) {
@@ -498,6 +500,68 @@ function library() {
     "</div>"
   );
 }
+function deleteButton(arr, index, set) {
+  const item = arr[index];
+  if (!item) return "";
+  const slides = arr === c.lists,
+    audio = arr === c.audioLists;
+  const kind = slides ? "playlist" : audio ? "audio playlist" : "layout";
+  return btn(
+    "Delete " + kind,
+    () => {
+      const affected = c.screens.filter((s) =>
+        slides
+          ? (s.list || arr[0].id) === item.id
+          : audio
+            ? (s.audio || c.defaultAudio) === item.id
+            : s.autoLayout === item.id,
+      );
+      const rules =
+        slides || audio ? [] : c.rules.filter((r) => r.layout === item.id);
+      const fallback = arr.find((x) => x !== item);
+      const effect = slides
+        ? fallback
+          ? "Switch slides to “" + fallback.name + "”"
+          : "Show the Welcome screen"
+        : audio
+          ? "Stop background music"
+          : "Turn off automatic live switching";
+      const message = [
+        "Delete " + kind + " “" + item.name + "”?",
+        affected.length &&
+          effect + " on " + affected.map((s) => s.name).join(", ") + ".",
+        rules.length &&
+          "Also remove scheduled services: " +
+            rules
+              .map(
+                (r) =>
+                  (r.date ||
+                    ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][r.day]) +
+                  " " +
+                  r.start,
+              )
+              .join(", ") +
+            ".",
+        "Media stays in the library. Publish changes to apply.",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      if (!confirm(message)) return;
+      for (const screen of affected) {
+        if (slides) screen.list = "";
+        else if (audio) screen.audio = "off";
+        else screen.autoLayout = "";
+      }
+      if (audio && c.defaultAudio === item.id) c.defaultAudio = "off";
+      if (rules.length) c.rules = c.rules.filter((r) => r.layout !== item.id);
+      arr.splice(index, 1);
+      set(Math.max(0, Math.min(index, arr.length - 1)));
+      change();
+      render();
+    },
+    "danger",
+  );
+}
 function chooser(arr, index, set, add) {
   return (
     "<div class=chooser>" +
@@ -520,11 +584,17 @@ function chooser(arr, index, set, add) {
         set(arr.length - 1);
       }),
     ) +
+    deleteButton(arr, index, set) +
     "</div><br>"
   );
 }
 function playlists() {
   const l = c.lists[li];
+  if (!l)
+    return (
+      chooser(c.lists, li, (i) => (li = i), list) +
+      "<p>Create a playlist to add slides.</p>"
+    );
   return (
     '<div class="playlistTools">' +
     chooser(c.lists, li, (i) => (li = i), list) +
@@ -537,6 +607,15 @@ let ai = 0;
 const audioOptions = () => [{ id: "off", name: "No music" }, ...c.audioLists];
 function audioPage() {
   const a = c.audioLists[ai];
+  if (!a)
+    return (
+      chooser(
+        c.audioLists,
+        ai,
+        (i) => (ai = i),
+        (name) => ({ id: uid(), name, music: [] }),
+      ) + "<p>Create an audio playlist to add music.</p>"
+    );
   const users = c.screens.filter((s) => (s.audio || c.defaultAudio) === a.id);
   return (
     chooser(
@@ -665,7 +744,22 @@ function updateClockSlides() {
       update;
   update();
 }
+const shadows = {
+  Default: "0 1px 6px",
+  Soft: "0 .04em .12em",
+  Strong: "0 .06em .055em",
+  Glow: "0 0 .14em",
+  None: "",
+};
 function clockFields(l) {
+  l.shadowStyle ??= "Default";
+  l.shadowColor ??= "#000000";
+  const applyShadow = () => {
+    const offset = shadows[l.shadowStyle];
+    l.textShadow = offset ? offset + " " + l.shadowColor : "none";
+    preview();
+  };
+
   return `<div class=row>${field("Show time ", l, "show", "checkbox", [], preview)}</div><div class=row><label>Size<input type="range" min="2" max="18" step="0.25" value="${Number(l.size)}" data-a="${act(
     (el) => {
       l.size = Number(el.value);
@@ -678,10 +772,21 @@ function clockFields(l) {
     "font",
     ["Georgia", "Arial", "monospace"].map((name) => ({ name, id: name })),
     preview,
-  )}</div>`;
+  )}</div><div class=row>${select(
+    "Shadow",
+    l,
+    "shadowStyle",
+    Object.keys(shadows).map((name) => ({ name, id: name })),
+    applyShadow,
+  )}${field("Shadow color", l, "shadowColor", "color", [], applyShadow)}</div>`;
 }
 function layouts() {
   const l = c.layouts[di];
+  if (!l)
+    return (
+      chooser(c.layouts, di, (i) => (di = i), layout) +
+      "<p>Create a layout to position your live feed.</p>"
+    );
   const wide = !!l.wide;
   return (
     chooser(c.layouts, di, (i) => (di = i), layout) +
@@ -734,6 +839,7 @@ function preview() {
     display: l.show ? "block" : "none",
     font: l.size + "cqmin " + l.font,
     color: l.color,
+    textShadow: l.textShadow || "0 1px 6px black",
     left: l.cx + "%",
     top: l.cy + "%",
   });
@@ -842,13 +948,13 @@ function render() {
     .join("")}</nav><h1>${tab}</h1>${pages[tab]()}`;
   $("nav .active").setAttribute("aria-current", "page");
   preview();
-  if (tab === "Layouts")
+  if (tab === "Layouts" && $("#art"))
     $("#art").onchange = (e) => {
       const file = e.target.files[0];
       if (file?.type.startsWith("image/"))
         upload([file], c.layouts[di]).catch((err) => toast(err.message));
     };
-  if (tab === "Playlists")
+  if (tab === "Playlists" && $("#storyboard"))
     mountSlides({
       root: $("#storyboard"),
       updateClockSlides,

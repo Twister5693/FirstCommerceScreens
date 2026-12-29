@@ -29,3 +29,13 @@ test("migration preserves music and shares identical track sequences", () => {
     [2, 0, 0],
   );
 });
+
+test("deleting the last slide playlist keeps playback valid and music independent", () => {
+  const c = { lists: [], audioLists: [{ id: "a", music: [{ id: "song" }] }] };
+  assert.deepEqual(playbackLists(c, { audio: "a" }), [
+    { slides: [], music: [{ id: "song" }] },
+  ]);
+  assert.deepEqual(playbackLists(c, { audio: "off" }), [
+    { slides: [], music: [] },
+  ]);
+});

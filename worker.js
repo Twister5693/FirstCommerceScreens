@@ -135,8 +135,8 @@ export default {
         if (
           !Array.isArray(c.screens) ||
           c.screens.some((s) => !/^[-a-f0-9]{36}$/.test(s.id)) ||
-          !c.layouts?.length ||
-          !c.lists?.length
+          !Array.isArray(c.layouts) ||
+          !Array.isArray(c.lists)
         )
           return json({ error: "Invalid configuration" }, 400);
         await put("config", c);
