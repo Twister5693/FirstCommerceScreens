@@ -82,7 +82,45 @@ async function poll() {
   }
 }
 poll();
+let shared;
+const share = document.createElement("button");
+if (homeTest && navigator.mediaDevices?.getDisplayMedia) {
+  share.style.cssText = sound.style.cssText + ";bottom:auto;top:3%;z-index:20";
+  share.textContent = "Use /service tab";
+  document.body.append(share);
+  share.onclick = async (event) => {
+    event.stopPropagation();
+    share.disabled = true;
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: "browser" },
+        audio: true,
+        selfBrowserSurface: "exclude",
+        monitorTypeSurfaces: "exclude",
+      });
+      stop();
+      shared = stream;
+      live.srcObject = stream;
+      live.volume = 0;
+      live.muted = false;
+      stream.getVideoTracks()[0].onended = () => {
+        if (shared === stream) {
+          stop();
+          tick();
+        }
+      };
+      await live.play();
+      if (shared === stream) tick();
+    } catch (error) {
+      if (shared) stop();
+    } finally {
+      share.disabled = false;
+    }
+  };
+}
 function stop() {
+  shared?.getTracks().forEach((track) => track.stop());
+  shared = null;
   peer?.close();
   peer = null;
   source = "";
@@ -249,8 +287,10 @@ function tick() {
       Date.now() - (lastFrame || started) > (lastFrame ? 3500 : 10000))
   )
     stop();
-  if (layout && c.url && !peer && Date.now() > retry) connect(c.url);
-  const on = !!(layout && lastFrame);
+  if (!layout && shared) stop();
+  if (!shared && layout && c.url && !peer && Date.now() > retry) connect(c.url);
+  const on = !!(layout && (shared ? live.readyState >= 2 : lastFrame));
+  if (homeTest) share.hidden = on;
   status = on ? "Live" : layout ? "Fallback • waiting for feed" : "Playlist";
   $("#service").style.visibility = on ? "visible" : "hidden";
   if (on) {
