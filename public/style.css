@@ -3,8 +3,8 @@
 }
 body {
   margin: 0;
-  background: #f4f5f0;
-  color: #183f39;
+  background: #f3f6f5;
+  color: #0f2741;
   font: 15px/1.5 system-ui;
 }
 main {
@@ -18,7 +18,7 @@ p {
   margin: 0 0 16px;
 }
 h1 {
-  font: normal clamp(34px, 5vw, 52px) Georgia;
+  font: 650 clamp(30px, 4vw, 42px) system-ui;
   letter-spacing: -1.6px;
 }
 h2 {
@@ -28,7 +28,7 @@ h2 {
 small,
 label {
   font-size: 13px;
-  color: #576c65;
+  color: #475763;
 }
 strong {
   font: bold 20px Georgia;
@@ -56,7 +56,7 @@ nav button {
   border-bottom: 3px solid transparent;
 }
 nav .active {
-  border-color: #227362;
+  border-color: #9aae9a;
 }
 button,
 input,
@@ -73,7 +73,7 @@ select,
 button,
 .upload {
   cursor: pointer;
-  background: #165c50;
+  background: #0f2741;
   color: white;
   border: none;
   font-size: 14px;
@@ -84,8 +84,8 @@ button:hover,
   opacity: 0.78;
 }
 .quiet {
-  background: #eaf0ec;
-  color: #245548;
+  background: #e6ede8;
+  color: #0f2741;
 }
 .danger {
   color: #a33926;
@@ -96,7 +96,7 @@ select {
   display: block;
   width: 100%;
   margin-top: 4px;
-  color: #173630;
+  color: #2f3740;
   font-size: 15px;
 }
 input[type="checkbox"] {
@@ -113,7 +113,7 @@ form {
   padding: 24px;
   border-radius: 18px;
   background: white;
-  border: 1px solid #e0e5dd;
+  border: 1px solid #dce3e4;
   margin-bottom: 16px;
 }
 .row + .row,
@@ -126,25 +126,82 @@ form {
   gap: 16px;
 }
 .hero,
-form:before {
+.mast,
+header {
   background:
-    radial-gradient(ellipse at 95% 150%, #c4dc97 0 31%, transparent 31.2%),
-    radial-gradient(ellipse at 79% 180%, #5b9981 0 51%, transparent 51.2%),
-    linear-gradient(125deg, #103e37, #287769);
+    radial-gradient(
+      circle at 105% -65%,
+      transparent 43%,
+      #9aae9a 43.15%,
+      #213e59 43.4%,
+      #112d49 52%,
+      transparent 52.2%
+    ),
+    #0f2741;
   color: white;
 }
 .hero {
-  padding: 32px;
+  padding: 30px;
+}
+.hero small {
+  letter-spacing: 0.16em;
+  font-weight: 650;
+}
+.brand {
+  width: 310px;
+  max-width: 100%;
+  display: block;
+}
+header {
+  padding: 20px 26px;
+  border-radius: 16px;
+}
+header .quiet {
+  background: transparent;
+  color: white;
+}
+#publish {
+  background: #9aae9a;
+  color: #0f2741;
+}
+nav button {
+  padding: 11px 12px;
+}
+nav .active {
+  background: #e6ede8;
+}
+:focus-visible {
+  outline: 3px solid #789885;
+  outline-offset: 2px;
+}
+@media (max-width: 680px) {
+  header {
+    justify-content: center;
+    padding: 20px 12px;
+  }
+  header .row {
+    justify-content: center;
+  }
+  nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  nav button {
+    white-space: nowrap;
+  }
+  main {
+    padding: 16px 4%;
+  }
 }
 .hero label {
   color: white;
 }
 .hero button {
-  background: #e2f5aa;
-  color: #163f37;
+  background: #9aae9a;
+  color: #0f2741;
 }
 .hero h2 {
-  font: 32px Georgia;
+  font: 600 30px system-ui;
 }
 .hero .row {
   max-width: 640px;
@@ -156,12 +213,25 @@ form {
   padding: 34px;
   box-shadow: 0 18px 55px #12352611;
 }
-form:before {
-  content: "✳";
-  display: block;
+.mast {
   margin: -34px -34px 28px;
-  padding: 24px 34px;
-  font-size: 48px;
+  padding: 44px 26px;
+}
+.mast .brand {
+  margin: auto;
+  width: 335px;
+}
+body:has(form) {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at top left, #9aae9a55, transparent 55%), #f3f6f5;
+}
+form h1 {
+  font-size: 32px;
+  margin-bottom: 6px;
+}
+form p {
+  color: #2f3740;
 }
 form label,
 form button {
@@ -177,7 +247,7 @@ output {
   transform: translateX(-50%);
   padding: 14px 24px;
   border-radius: 12px;
-  background: #153933;
+  background: #0f2741;
   color: white;
   z-index: 2;
 }
@@ -231,7 +301,7 @@ summary {
   font-size: 12px;
 }
 .online {
-  background: #d6f6c6;
+  background: #dbe8dc;
 }
 hr {
   border: 0;
@@ -264,11 +334,11 @@ hr {
 }
 .editor #stage {
   margin: 18px auto;
-  outline: 1px solid #233c38;
+  outline: 1px solid #0f2741;
 }
 #window {
   background: #09191e70;
-  outline: 2px solid #ddff89;
+  outline: 2px solid #9aae9a;
   border: 0;
   z-index: 1;
 }
@@ -276,7 +346,7 @@ hr {
   pointer-events: none;
   font: 600 11px system-ui;
   letter-spacing: 0.08em;
-  background: #16352eee;
+  background: #0f2741ee;
   padding: 5px 8px;
   border-radius: 5px;
   max-width: 100%;
@@ -288,7 +358,7 @@ hr {
   height: 18px;
   border-radius: 50%;
   background: white;
-  border: 3px solid #165c50;
+  border: 3px solid #0f2741;
   box-shadow: 0 1px 5px #0005;
   touch-action: none;
 }

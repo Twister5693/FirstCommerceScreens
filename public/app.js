@@ -82,8 +82,10 @@ async function load() {
   dirty = !data.config;
   render();
 }
+const brand =
+  '<img class="brand" src="/beacon.svg" alt="First Baptist Commerce · Beacon">';
 function login(setup = false) {
-  main.innerHTML = `<form><small>FIRST COMMERCE &nbsp; / &nbsp; SCREENS</small><h1>${setup ? "Set up access" : "Welcome back"}</h1><p>${setup ? "Choose your administrator password." : "Sign in to manage your church displays."}</p><label>${setup ? "One-time code" : "Password"}<input type=password required name=password autocomplete=current-password></label>${setup ? "<label>New password · 12+ characters<input required minlength=12 type=password name=next autocomplete=new-password></label>" : ""}<button>${setup ? "Create login" : "Sign in"} →</button><button type=button class=quiet>${setup ? "Back to sign in" : "First-time setup"}</button></form>`;
+  main.innerHTML = `<form><div class="mast">${brand}</div><h1>${setup ? "Set up access" : "Welcome back"}</h1><p>${setup ? "Choose your administrator password." : "Sign in to manage your church displays."}</p><label>${setup ? "One-time code" : "Password"}<input type=password required name=password autocomplete=current-password></label>${setup ? "<label>New password · 12+ characters<input required minlength=12 type=password name=next autocomplete=new-password></label>" : ""}<button>${setup ? "Create login" : "Sign in"} →</button><button type=button class=quiet>${setup ? "Back to sign in" : "First-time setup"}</button></form>`;
   $("form").lastElementChild.onclick = () => login(!setup);
   $("form").onsubmit = async (e) => {
     e.preventDefault();
@@ -196,7 +198,7 @@ function overview() {
           };
     await publish();
   };
-  return `<article class=hero><small style="color:#cef1dc">BROADCAST CONTROL</small><h2>${o ? (o.layout ? "Live override" : "Playlist override") + " until " + new Date(o.until).toLocaleTimeString() : "Following schedule"}</h2>
+  return `<article class=hero><small style="color:#c9d8cb">BROADCAST CONTROL</small><h2>${o ? (o.layout ? "Live override" : "Playlist override") + " until " + new Date(o.until).toLocaleTimeString() : "Following schedule"}</h2>
  <div class=row>${select("Destination", control, "screen", targets())}${select("Layout", control, "layout", c.layouts)}${field("Minutes", control, "minutes", "number")}</div>
  <div class=row>${btn("● Go live now", () => command(control.layout))}${btn("End live", () => command(""))}${
    o
@@ -615,7 +617,7 @@ const pages = {
 };
 function render() {
   actions = [];
-  main.innerHTML = `<header><strong>✳ &nbsp; First Commerce</strong><div class=row>${btn(
+  main.innerHTML = `<header>${brand}<div class=row>${btn(
     "Sign out",
     async () => {
       if (!dirty || confirm("Discard unpublished changes?")) {
