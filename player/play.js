@@ -3,11 +3,10 @@ const $ = (s) => document.querySelector(s),
   music = $("audio"),
   clip = $("#clip"),
   slide = $("#slide"),
-  originalLive = $("#live"),
+  live = $("#live"),
   frame = $("#frame"),
   clock = $("time"),
   box = $("main");
-let live = originalLive;
 const browser = location.pathname === "/screen";
 const media = browser ? "/api/file/" : "/media/";
 const sound = document.createElement("button");
@@ -19,10 +18,10 @@ if (browser) {
   document.body.append(sound);
   live.muted = music.muted = true;
   window.addEventListener("click", () => {
-    originalLive.muted = live.muted = music.muted = false;
+    live.muted = music.muted = false;
     sound.hidden = true;
     tick();
-    if (live.srcObject || live.src) live.play().catch(() => {});
+    if (live.srcObject) live.play().catch(() => {});
   });
 }
 let c,
@@ -54,7 +53,6 @@ async function poll() {
       : await fetch("/state?status=" + encodeURIComponent(status));
     if (request !== requestNumber) return;
     if (browser && [403, 404].includes(response.status)) {
-      closeLocal();
       c = null;
       sound.hidden = true;
       stop();
@@ -81,10 +79,6 @@ async function poll() {
   }
 }
 poll();
-// Home tests use a single loopback WebM stream. A new element for each
-// attempt isolates late error and frame events from previous connections.
-let localVideo;
-let localRetry = 0;
 const service = $("#service");
 const still = document.createElement("canvas");
 still.hidden = true;
@@ -96,55 +90,6 @@ function freezeLive() {
   still.style.cssText = live.style.cssText;
   still.getContext("2d").drawImage(live, 0, 0);
   still.hidden = false;
-}
-function closeLocal() {
-  const video = localVideo;
-  if (!video) return;
-  localVideo = null;
-  if (live === video) freezeLive();
-  video.pause();
-  video.removeAttribute("src");
-  video.load();
-  video.remove();
-  localRetry = Date.now() + 1200;
-  if (live === video) {
-    live = originalLive;
-    live.hidden = false;
-    lastFrame = 0;
-  }
-}
-function tryLocal() {
-  const video = (localVideo = document.createElement("video"));
-  video.playsInline = true;
-  video.muted = true;
-  video.style.cssText = "height:auto;aspect-ratio:16/9;opacity:0";
-  service.insertBefore(video, still);
-  let seen = Date.now();
-  function frameReady() {
-    if (video !== localVideo) return;
-    if (live !== video) {
-      stop();
-      originalLive.hidden = true;
-      video.muted = originalLive.muted;
-      video.volume = 0;
-      video.style.opacity = "1";
-      live = video;
-    }
-    lastFrame = seen = Date.now();
-    video.requestVideoFrameCallback(frameReady);
-  }
-  const timer = setInterval(() => {
-    if (video !== localVideo) return clearInterval(timer);
-    if (Date.now() - seen > (live === video ? 2500 : 9000)) closeLocal();
-  }, 500);
-  video.onerror = video.onended = () => {
-    if (video === localVideo) closeLocal();
-  };
-  video.src = "http://127.0.0.1:18891/live.webm";
-  video.requestVideoFrameCallback(frameReady);
-  video.play().catch(() => {
-    if (video === localVideo) closeLocal();
-  });
 }
 function stop() {
   if (peer) freezeLive();
@@ -314,19 +259,7 @@ function tick() {
       Date.now() - (lastFrame || started) > (lastFrame ? 3500 : 10000))
   )
     stop();
-  const allowLocal =
-    browser && s.browser && s.autoLayout && selected === s.autoLayout && layout;
-  if (!allowLocal) closeLocal();
-  if (
-    allowLocal &&
-    layout &&
-    !localVideo &&
-    !lastFrame &&
-    Date.now() > localRetry
-  )
-    tryLocal();
-  if (live === originalLive && layout && c.url && !peer && Date.now() > retry)
-    connect(c.url);
+  if (layout && c.url && !peer && Date.now() > retry) connect(c.url);
   const on = !!(layout && lastFrame);
 
   status = on ? "Live" : layout ? "Fallback • waiting for feed" : "Playlist";

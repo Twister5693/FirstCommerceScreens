@@ -45,12 +45,8 @@ test("browser screen sync preserves published layout and feed", async () => {
 });
 
 import { readFileSync } from "node:fs";
-test("the browser player and Windows stream use a permitted media URL", () => {
-  const url = "http://127.0.0.1:18891/live.webm";
-  for (const path of ["player/play.js", "streaming/home/Start.cmd"])
-    assert.ok(readFileSync(path, "utf8").includes(url));
-  const media = readFileSync("public/_headers", "utf8").match(
-    /media-src ([^;]+)/,
-  )[1];
-  assert.ok(media.split(/\s+/).includes(url));
+test("players use the configured feed without probing home test servers", () => {
+  const player = readFileSync("player/play.js", "utf8");
+  assert.match(player, /connect\(c\.url\)/);
+  assert.doesNotMatch(player, /18891|18889|live\.webm/);
 });
