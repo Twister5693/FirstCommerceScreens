@@ -1,5 +1,7 @@
 {
   "name": "first-commerce-screens",
+  "workers_dev": true,
+  "routes": [{ "pattern": "beacon.firstcommerce.org", "custom_domain": true }],
   "main": "worker.js",
   "compatibility_date": "2025-09-01",
   "assets": {
